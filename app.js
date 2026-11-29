@@ -4258,13 +4258,6 @@ if (config.cheeses?.length || config.noris?.length) {
 
   const phone = String(settings.whatsapp || DEFAULT_PHONE).replace(/\D/g, "");
 
-  const whatsappWindow = window.open("about:blank", "_blank");
-
-  if (!whatsappWindow) {
-    alert("Permite las ventanas emergentes para continuar con WhatsApp.");
-    return;
-  }
-
   try {
     const response = await fetch("/api/orders", {
       method: "POST",
@@ -4294,13 +4287,13 @@ if (config.cheeses?.length || config.noris?.length) {
       throw new Error(result.error || "No se pudo registrar el pedido.");
     }
 
-    whatsappWindow.opener = null;
-    whatsappWindow.location.href =
+    // Abrir WhatsApp en la misma pestaña evita dejar una pestaña about:blank
+    // seleccionada al volver desde la aplicación en iPhone/Chrome.
+    // El carrito ya está guardado en localStorage y se conserva al regresar.
+    window.location.href =
       `https://wa.me/${phone}?text=${encodeURIComponent(message)}`;
 
   } catch (error) {
-    whatsappWindow.close();
-
     alert(
       "No se pudo registrar tu pedido. Inténtalo nuevamente. " +
       (error.message || "")
