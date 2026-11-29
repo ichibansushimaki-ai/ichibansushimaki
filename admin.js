@@ -1957,8 +1957,7 @@ $("#loginBtn").onclick = async () => {
     ensureProductFields();
     await loadSettings();
     await load();
-    await ensureInitialBeverages();
-    await ensureCatalogBaseProducts();
+    // No volver a sembrar productos automáticamente: las eliminaciones del administrador deben ser permanentes.
     await loadOrders();
   } catch (error) {
     alert(error.message);
