@@ -2654,6 +2654,33 @@ $("#items").addEventListener("click", async event => {
   }
 });
 
+function showAdminToast(message, type = "success") {
+  let toast = document.getElementById("adminSaveToast");
+  if (!toast) {
+    toast = document.createElement("div");
+    toast.id = "adminSaveToast";
+    toast.setAttribute("role", "status");
+    toast.setAttribute("aria-live", "polite");
+    document.body.appendChild(toast);
+  }
+  toast.textContent = message;
+  Object.assign(toast.style, {
+    position: "fixed", top: "22px", right: "22px", zIndex: "99999",
+    maxWidth: "min(420px, calc(100vw - 32px))", padding: "15px 20px",
+    borderRadius: "14px",
+    background: type === "success" ? "linear-gradient(135deg,#202b25,#31483a)" : "#642d2d",
+    color: "#fff", border: "1px solid " + (type === "success" ? "#78a889" : "#d58b8b"),
+    boxShadow: "0 12px 35px rgba(0,0,0,.28)", font: "600 14px/1.45 system-ui,sans-serif",
+    opacity: "0", transform: "translateY(-8px)",
+    transition: "opacity .22s ease, transform .22s ease"
+  });
+  requestAnimationFrame(() => { toast.style.opacity = "1"; toast.style.transform = "translateY(0)"; });
+  clearTimeout(toast._hideTimer);
+  toast._hideTimer = setTimeout(() => {
+    toast.style.opacity = "0"; toast.style.transform = "translateY(-8px)";
+  }, 3200);
+}
+
 // CREAR O EDITAR PRODUCTOS
 
 $("#productForm").onsubmit = async event => {
@@ -2713,8 +2740,9 @@ data.options.gohan_customizable =
 
       $("#uploadMsg").textContent = "Subiendo fotografía...";
       data.image = await uploadImage(file);
-    } else if (!data.image) {
-      data.image = "";
+    } else {
+      // Si no se selecciona un archivo nuevo, conservar la fotografía actual.
+      data.image = previousProduct?.image || data.image || "";
     }
 
     const response = await api("/api/products", {
@@ -2740,7 +2768,7 @@ data.options.gohan_customizable =
 
     await load();
 
-    alert("Producto guardado correctamente.");
+    showAdminToast("✓ Producto guardado correctamente. Los cambios ya están actualizados.");
 
   } catch (error) {
     alert(error.message);
