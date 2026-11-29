@@ -11,6 +11,7 @@ const defaults = {
   logo: "",
   mobile_logo: "",
   hero_image: "",
+  hero_images: "[]",
   whatsapp: "56900000000",
   color_primary: "#b51f2b",
   color_background: "#171717",
@@ -176,15 +177,9 @@ function ensureProductFields() {
     </div>
   `;
 
-  const priceField = form.elements.price;
-
-  if (priceField) {
-    const priceContainer = priceField.parentElement;
-    if (priceContainer && priceContainer !== form) {
-      priceContainer.before(typeField);
-    } else {
-      priceField.before(typeField);
-    }
+  const typeSection = $("#productTypeSection");
+  if (typeSection) {
+    typeSection.replaceChildren(typeField);
   } else {
     form.appendChild(typeField);
   }
@@ -229,7 +224,7 @@ if (customRollLabel) {
   } else if (type === "dish") {
     rules.style.display = "none";
     help.textContent =
-      "Plato, Gohan, Bowl o Sushi Burger: hasta 2 salsas de cortesía por unidad. No incluye palitos.";
+      "Gohan, Bowl, Plato o Sushi Burger: exactamente 2 salsas de cortesía por unidad. No incluye palitos.";
   } else {
     rules.style.display = "none";
     help.textContent =
@@ -506,8 +501,7 @@ renderCustomRollConfig();
 
   [
     ["logo", "logoPreview"],
-    ["mobile_logo", "mobileLogoPreview"],
-    ["hero_image", "heroPreview"]
+    ["mobile_logo", "mobileLogoPreview"]
   ].forEach(([key, previewId]) => {
     const preview = $("#" + previewId);
     if (!preview) return;
@@ -520,7 +514,22 @@ renderCustomRollConfig();
     }
   });
 
+  let heroImages = [];
+  try { heroImages = Array.isArray(settings.hero_images) ? settings.hero_images : JSON.parse(settings.hero_images || "[]"); }
+  catch { heroImages = []; }
+  if (!heroImages.length && settings.hero_image) heroImages = [settings.hero_image];
+  for (let i = 1; i <= 4; i++) {
+    const preview = $("#heroPreview" + i);
+    if (!preview) continue;
+    const src = heroImages[i - 1] || "";
+    preview.src = src;
+    preview.style.display = src ? "block" : "none";
+  }
   fillTypography(settings.typography);
+  const op = settings.store_operation || {};
+  if ($("#storeHoursEnabled")) $("#storeHoursEnabled").checked = op.hours_enabled !== false && op.hours_enabled !== 0 && op.hours_enabled !== "0" && op.hours_enabled !== "false";
+  if ($("#storeManualClosed")) $("#storeManualClosed").checked = op.manual_closed === true || op.manual_closed === 1 || op.manual_closed === "1";
+  if ($("#storeClosedMessage")) $("#storeClosedMessage").value = op.closed_message || "En estos momentos tenemos cerrado. Pronto volveremos a nuestro horario habitual.";
 }
 
 async function loadSettings() {
@@ -1085,38 +1094,14 @@ function renderWeeklyPromoComponents(type) {
 
     sushi_burger_combo: `
       <h4>Configuración de Sushi Burger</h4>
-
-      <label>Proteínas disponibles</label>
-      <label><input type="checkbox" name="burger_protein" value="Pollo" checked> Pollo</label>
-      <label><input type="checkbox" name="burger_protein" value="Camarón" checked> Camarón</label>
-
+      <p>Las proteínas y vegetales se administran desde «Configuración Gohan» y se comparten entre los productos individuales y las promociones. El cliente elige una proteína y hasta 2 vegetales.</p>
       <label>Recargo por camarón ($)</label>
       <input type="number" name="burger_shrimp_extra" min="0" value="1000">
-
-      <label>Vegetales disponibles (máximo 2)</label>
-      <label><input type="checkbox" name="burger_vegetable" value="Cebollín" checked> Cebollín</label>
-      <label><input type="checkbox" name="burger_vegetable" value="Palta" checked> Palta</label>
-      <label><input type="checkbox" name="burger_no_vegetable" checked> Permitir sin vegetales</label>
-
-      <label><input type="checkbox" name="burger_cheese" checked> Permitir elegir queso crema con o sin</label>
     `,
 
     gohan_combo: `
       <h4>Configuración del Combo Gohan</h4>
-
-      <h4>Proteínas disponibles</h4>
-      <label><input type="checkbox" name="gohan_protein" value="Pollo"> Pollo</label>
-      <label><input type="checkbox" name="gohan_protein" value="Camarón"> Camarón</label>
-      <label><input type="checkbox" name="gohan_protein" value="Kanikama"> Kanikama</label>
-      <label><input type="checkbox" name="gohan_protein" value="Salmón"> Salmón</label>
-
-      <h4>Vegetales disponibles para los Gohan</h4>
-      <p>Escribe un vegetal por línea.</p>
-      <textarea name="gohan_vegetable_options" rows="6" placeholder="Palta&#10;Cebollín&#10;Maíz&#10;Champiñones"></textarea>
-      <p>El cliente podrá elegir hasta 3 vegetales por cada Gohan.</p>
-
-      <h4>Queso crema</h4>
-      <label><input type="checkbox" name="gohan_cheese"> Permitir elegir con o sin queso crema</label>
+      <p>Las proteínas y vegetales se administran desde «Configuración Gohan». Cada Gohan permite elegir una proteína y hasta 3 vegetales.</p>
     `,
 
  
@@ -1567,20 +1552,15 @@ simple_nori: simpleConfig.nori,
 
   handroll_quantity: Number(form.querySelector('[name="handroll_quantity"]')?.value || 2),
 
-  burger_proteins: [...form.querySelectorAll('input[name="burger_protein"]:checked')].map(el => el.value),
-  burger_vegetables: [...form.querySelectorAll('input[name="burger_vegetable"]:checked')].map(el => el.value),
-  burger_no_vegetable: form.querySelector('[name="burger_no_vegetable"]')?.checked ?? false,
-  burger_cheese: form.querySelector('[name="burger_cheese"]')?.checked ?? false,
+  burger_proteins: readGohanConfig().proteins.filter(item => item.active !== false).map(item => item.name),
+  burger_vegetables: readGohanConfig().vegetables.filter(item => item.active !== false).map(item => item.name),
+  burger_no_vegetable: true,
+  burger_cheese: true,
   burger_shrimp_extra: Number(form.querySelector('[name="burger_shrimp_extra"]')?.value || 0),
-
-  gohan_proteins: [...form.querySelectorAll('input[name="gohan_protein"]:checked')].map(el => el.value),
-
+  gohan_proteins: readGohanConfig().proteins.filter(item => item.active !== false).map(item => item.name),
   gohan_vegetables: [],
-
-  gohan_vegetable_options: (form.querySelector('[name="gohan_vegetable_options"]')?.value || "")
-    .split("\n").map(item => item.trim()).filter(item => item !== ""),
-
-  gohan_cheese: form.querySelector('[name="gohan_cheese"]')?.checked ?? false,
+  gohan_vegetable_options: readGohanConfig().vegetables.filter(item => item.active !== false).map(item => item.name),
+  gohan_cheese: true,
 
   custom_product_type: form.querySelector('[name="custom_product_type"]')?.value || "",
   custom_quantity: Number(form.querySelector('[name="custom_quantity"]')?.value || 1),
@@ -1977,6 +1957,7 @@ $("#loginBtn").onclick = async () => {
     ensureProductFields();
     await loadSettings();
     await load();
+    // No volver a sembrar productos automáticamente: las eliminaciones del administrador deben ser permanentes.
     await loadOrders();
   } catch (error) {
     alert(error.message);
@@ -2011,13 +1992,16 @@ $("#settingsForm").onsubmit = async event => {
     data.logo = settings.logo || "";
     data.mobile_logo = settings.mobile_logo || "";
     data.hero_image = settings.hero_image || "";
+    let heroImages = [];
+    try { heroImages = Array.isArray(settings.hero_images) ? [...settings.hero_images] : JSON.parse(settings.hero_images || "[]"); }
+    catch { heroImages = []; }
+    if (!heroImages.length && settings.hero_image) heroImages = [settings.hero_image];
     data.typography = JSON.stringify(currentTypography);
 data.gohan_config = settings.gohan_config || "{}";
     data.custom_roll_config = settings.custom_roll_config || JSON.stringify(defaultCustomRollConfig);
     const images = [
       ["logoFile", "logo"],
-      ["mobileLogoFile", "mobile_logo"],
-      ["heroFile", "hero_image"]
+      ["mobileLogoFile", "mobile_logo"]
     ];
 
     for (const [inputId, field] of images) {
@@ -2029,6 +2013,16 @@ data.gohan_config = settings.gohan_config || "{}";
       }
     }
 
+    for (let i = 1; i <= 4; i++) {
+      const file = $("#heroFile" + i)?.files[0];
+      if (file) {
+        if (file.size > 5 * 1024 * 1024) throw new Error("Cada fotografía de portada debe pesar máximo 5 MB.");
+        message.textContent = "Subiendo fotografías de portada...";
+        heroImages[i - 1] = await uploadImage(file);
+      }
+    }
+    data.hero_images = JSON.stringify(heroImages.filter(Boolean));
+    data.hero_image = heroImages[0] || "";
     const response = await api("/api/settings", {
       method: "PUT",
       body: JSON.stringify(data)
@@ -2041,7 +2035,7 @@ data.gohan_config = settings.gohan_config || "{}";
     settings = { ...settings, ...data };
     fillSettings(settings);
 
-    ["logoFile", "mobileLogoFile", "heroFile"].forEach(id => {
+    ["logoFile", "mobileLogoFile", "heroFile1", "heroFile2", "heroFile3", "heroFile4"].forEach(id => {
       $("#" + id).value = "";
     });
 
@@ -2053,6 +2047,40 @@ data.gohan_config = settings.gohan_config || "{}";
     button.disabled = false;
   }
 };
+
+// GUARDAR HORARIO Y ESTADO DE LA TIENDA
+$("#saveStoreOperation")?.addEventListener("click", async () => {
+  const button = $("#saveStoreOperation");
+  const message = $("#storeOperationMsg");
+  const operation = {
+    hours_enabled: $("#storeHoursEnabled").checked,
+    manual_closed: $("#storeManualClosed").checked,
+    closed_message: String($("#storeClosedMessage").value || "").trim()
+  };
+  if (operation.manual_closed && !operation.closed_message) {
+    alert("Escribe el mensaje que verán los clientes cuando la tienda esté cerrada.");
+    return;
+  }
+  button.disabled = true;
+  message.textContent = "Guardando configuración...";
+  try {
+    const response = await api("/api/settings", {
+      method: "PUT",
+      body: JSON.stringify({ store_operation: operation })
+    });
+    if (!response.ok) throw new Error(await response.text());
+    settings = { ...settings, store_operation: operation };
+    message.textContent = operation.manual_closed
+      ? "Tienda cerrada. El mensaje se mostrará a los clientes."
+      : operation.hours_enabled
+        ? "Horario automático guardado."
+        : "Restricción automática desactivada.";
+  } catch (error) {
+    message.textContent = error.message || "No se pudo guardar.";
+  } finally {
+    button.disabled = false;
+  }
+});
 
 // GUARDAR TIPOGRAFÍA
 
@@ -2127,84 +2155,151 @@ function productTypeLabel(type) {
   return productTypes.find(item => item[0] === type)?.[1] || "Otro";
 }
 
+let catalogSearchTerm = "";
+let catalogCategory = "";
+let catalogStatus = "all";
+
+function getFilteredProducts() {
+  const term = catalogSearchTerm.trim().toLocaleLowerCase("es-CL");
+  return products.filter(product => {
+    const searchable = [
+      product.name,
+      product.category,
+      product.description,
+      productTypeLabel(product.product_type)
+    ].join(" ").toLocaleLowerCase("es-CL");
+    if (term && !searchable.includes(term)) return false;
+    if (catalogCategory && product.category !== catalogCategory) return false;
+    if (catalogStatus === "available" && !isTrue(product.available)) return false;
+    if (catalogStatus === "unavailable" && isTrue(product.available)) return false;
+    if (catalogStatus === "featured" && !isTrue(product.featured)) return false;
+    return true;
+  });
+}
+
+function syncCatalogFilters() {
+  const categorySelect = $("#catalogCategoryFilter");
+  if (!categorySelect) return;
+  const categories = [...new Set(products.map(product => product.category).filter(Boolean))]
+    .sort((a, b) => a.localeCompare(b, "es-CL"));
+  const current = catalogCategory;
+  categorySelect.innerHTML = '<option value="">Todas las categorías</option>' +
+    categories.map(category =>
+      `<option value="${escapeHTML(category)}">${escapeHTML(category)}</option>`
+    ).join("");
+  categorySelect.value = categories.includes(current) ? current : "";
+  catalogCategory = categorySelect.value;
+}
+
 function renderProducts() {
   const container = $("#items");
+  const visibleProducts = getFilteredProducts();
+  const count = $("#catalogCount");
+
+  if (count) {
+    count.textContent = visibleProducts.length === products.length
+      ? `${products.length} producto${products.length === 1 ? "" : "s"} en el catálogo`
+      : `${visibleProducts.length} de ${products.length} productos`;
+  }
 
   if (!products.length) {
     container.innerHTML = `
-      <div class="rowitem">
-        <span>No hay productos registrados todavía.</span>
+      <div class="catalog-empty">
+        <span class="catalog-empty-icon">＋</span>
+        <strong>Tu catálogo todavía está vacío</strong>
+        <p>Agrega tu primer producto usando el formulario de arriba.</p>
       </div>
     `;
     return;
   }
 
-  container.innerHTML = products.map(product => {
+  if (!visibleProducts.length) {
+    container.innerHTML = `
+      <div class="catalog-empty">
+        <strong>No encontramos productos</strong>
+        <p>Prueba con otra búsqueda o cambia los filtros.</p>
+      </div>
+    `;
+    return;
+  }
+
+  container.innerHTML = visibleProducts.map(product => {
     const id = escapeHTML(product.id);
     const name = escapeHTML(product.name);
     const category = escapeHTML(product.category);
     const type = escapeHTML(productTypeLabel(product.product_type));
+    const description = escapeHTML(product.description || "");
     const price = money(product.price);
     const available = isTrue(product.available);
     const featured = isTrue(product.featured);
+    const draft = parseOptions(product.options).catalog_draft === true;
     const image = safeImageURL(product.image);
 
     return `
-      <div class="rowitem product-admin-card">
-
+      <article class="rowitem product-admin-card">
         <div class="product-admin-photo">
-          ${
-            image
-              ? `<img src="${escapeHTML(image)}"
-                    alt="${name}"
-                    loading="lazy"
-                    onerror="this.style.display='none'">`
-              : `<div class="product-no-photo">🍣</div>`
+          ${image
+            ? `<img src="${escapeHTML(image)}" alt="${name}" loading="lazy" onerror="this.style.display='none'">`
+            : `<div class="product-no-photo"><span>🍣</span><small>Sin fotografía</small></div>`
           }
         </div>
-
         <div class="product-admin-info">
-          <b>${name}</b>
-          <small>${category}</small>
-          <small>Tipo: ${type}</small>
-
-          <strong class="product-admin-price">${price}</strong>
-
+          <div class="product-admin-title-row">
+            <h3>${name}</h3>
+            <strong class="product-admin-price">${price}</strong>
+          </div>
+          <div class="product-admin-meta">
+            <span class="product-admin-category">${category}</span>
+            <span class="product-admin-type">Tipo: ${type}</span>
+            ${draft ? '<span class="product-admin-type">Borrador · completar datos</span>' : ''}
+          </div>
+          ${description ? `<p class="product-admin-description">${description}</p>` : '<p class="product-admin-description product-admin-no-description">Sin descripción agregada.</p>'}
           <div class="product-admin-status">
-            <span class="${available ? "status-available" : "status-unavailable"}">
-              ${available ? "● Disponible" : "● Agotado"}
+            <span class="product-status-pill ${available ? "is-available" : "is-unavailable"}">
+              <span aria-hidden="true">●</span> ${available ? "Disponible" : "Agotado"}
             </span>
-
-            ${
-              featured
-                ? `<span class="status-featured">★ Destacado</span>`
-                : ""
-            }
+            ${featured ? '<span class="product-status-pill is-featured">★ Destacado</span>' : ""}
           </div>
         </div>
-
         <div class="product-admin-actions">
+          <button type="button" class="product-action-primary" data-edit="${id}">Editar producto</button>
           <button type="button" data-toggle-available="${id}">
-            ${available ? "Marcar agotado" : "Activar"}
+            ${available ? "Marcar agotado" : "Activar producto"}
           </button>
-
           <button type="button" data-toggle-featured="${id}">
             ${featured ? "Quitar destacado" : "Destacar"}
           </button>
-
-          <button type="button" data-edit="${id}">
-            Editar
-          </button>
-
-          <button type="button" data-del="${id}">
-            Eliminar
-          </button>
+          <button type="button" class="product-action-delete" data-del="${id}">Eliminar</button>
         </div>
-
-      </div>
+      </article>
     `;
   }).join("");
 }
+
+$("#catalogSearch")?.addEventListener("input", event => {
+  catalogSearchTerm = event.target.value;
+  renderProducts();
+});
+
+$("#catalogCategoryFilter")?.addEventListener("change", event => {
+  catalogCategory = event.target.value;
+  renderProducts();
+});
+
+$("#catalogStatusFilter")?.addEventListener("change", event => {
+  catalogStatus = event.target.value;
+  renderProducts();
+});
+
+$("#catalogClearFilters")?.addEventListener("click", () => {
+  catalogSearchTerm = "";
+  catalogCategory = "";
+  catalogStatus = "all";
+  $("#catalogSearch").value = "";
+  $("#catalogStatusFilter").value = "all";
+  syncCatalogFilters();
+  renderProducts();
+});
 
 async function load() {
   const response = await api("/api/products");
@@ -2214,7 +2309,154 @@ async function load() {
   }
 
   products = await response.json();
+  syncCatalogFilters();
   renderProducts();
+}
+
+// Agrega las bebidas iniciales una sola vez, sin sobrescribir productos existentes.
+async function ensureInitialBeverages() {
+  const initialBeverages = [
+    { id: "ichiban-bebida-coca-cola-15lt", name: "Coca-Cola 1,5 litros", price: 2700 },
+    { id: "ichiban-bebida-coca-cola-lata-350cc", name: "Coca-Cola lata 350 cc", price: 1500 },
+    { id: "ichiban-bebida-score", name: "Score", price: 1800 }
+  ];
+
+  for (const beverage of initialBeverages) {
+    const exists = products.some(product =>
+      String(product.name || "").trim().toLocaleLowerCase("es-CL") ===
+      beverage.name.toLocaleLowerCase("es-CL")
+    );
+    if (exists) continue;
+
+    const response = await api("/api/products", {
+      method: "POST",
+      body: JSON.stringify({
+        ...beverage,
+        category: "Bebidas",
+        description: "Bebida para acompañar tu pedido.",
+        image: "",
+        available: true,
+        featured: false,
+        product_type: "beverage",
+        options: {}
+      })
+    });
+
+    if (!response.ok) {
+      throw new Error("No se pudo agregar " + beverage.name + ": " + await response.text());
+    }
+  }
+
+  await load();
+}
+
+// Completa el catálogo base sin duplicar ni alterar productos existentes.
+// Los registros nuevos quedan como borradores: precio 0, no disponibles y ocultos en la web.
+function catalogNameKey(value) {
+  return String(value || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLocaleLowerCase("es-CL")
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim()
+    .replace(/\s+/g, " ");
+}
+
+async function ensureCatalogBaseProducts() {
+  const catalogBase = [
+    { name: "Golden Ichiban Ebi o Sake", category: "Rolls Signature", type: "roll", aliases: ["Golden Ichiban"] },
+    { name: "Snow Ebi Tropical", category: "Rolls Signature", type: "roll" },
+    { name: "Norimaki Furay", category: "Rolls Signature", type: "roll" },
+    { name: "Masago Ichiban", category: "Rolls Signature", type: "roll" },
+    { name: "Acevichado Ebi", category: "Rolls Signature", type: "roll" },
+    { name: "Acevichado Sake", category: "Rolls Signature", type: "roll" },
+    { name: "Acevichado Salsa", category: "Rolls Signature", type: "roll" },
+
+    { name: "Hosomaki Salmón", category: "Rolls clásicos", type: "roll" },
+    { name: "Hosomaki Camarón", category: "Rolls clásicos", type: "roll" },
+    { name: "Hosomaki Furay", category: "Rolls clásicos", type: "roll" },
+    { name: "Gunkan Salmón", category: "Rolls clásicos", type: "roll" },
+    { name: "Gunkan Camarón", category: "Rolls clásicos", type: "roll" },
+    { name: "Gunkan Teri", category: "Rolls clásicos", type: "roll" },
+    { name: "Onigiri", category: "Rolls clásicos", type: "roll" },
+    { name: "Nigiri Salmón", category: "Rolls clásicos", type: "roll" },
+    { name: "Nigiri Camarón", category: "Rolls clásicos", type: "roll" },
+    { name: "Roll Fresa Ichiban", category: "Rolls clásicos", type: "roll" },
+    { name: "Arma tu Roll", category: "Rolls clásicos", type: "roll", aliases: ["Arma tu Roll clásico"] },
+
+    { name: "Handroll Pollo", category: "Street Food", type: "handroll" },
+    { name: "Handroll Ebi", category: "Street Food", type: "handroll", aliases: ["Handroll Camarón"] },
+    { name: "Handroll Kanikama", category: "Street Food", type: "handroll" },
+    { name: "Handroll Beef", category: "Street Food", type: "handroll" },
+    { name: "Handroll Especial", category: "Street Food", type: "handroll" },
+    { name: "Sushi Burger Pollo", category: "Street Food", type: "dish" },
+    { name: "Sushi Burger Ebi", category: "Street Food", type: "dish", aliases: ["Sushi Burger Camarón"] },
+    { name: "Sushipleto Ebi o Sake Acevichado", category: "Street Food", type: "other" },
+    { name: "Sushipleto Ebi o Sake", category: "Street Food", type: "other" },
+    { name: "Sushipleto Chicken", category: "Street Food", type: "other" },
+
+    { name: "Ichiban Balls", category: "Entradas & para compartir", type: "side" },
+    { name: "Empanadas de queso", category: "Entradas & para compartir", type: "side" },
+    { name: "Arrollados primavera", category: "Entradas & para compartir", type: "side" },
+    { name: "Arrollados jamón y queso", category: "Entradas & para compartir", type: "side" },
+    { name: "Empanaditas pollo mandarín", category: "Entradas & para compartir", type: "side" },
+    { name: "Papas fritas grandes", category: "Entradas & para compartir", type: "side" },
+    { name: "Papas fritas individuales", category: "Entradas & para compartir", type: "side" },
+    { name: "Ebi masa filo", category: "Entradas & para compartir", type: "side" },
+    { name: "Ebi Furay", category: "Entradas & para compartir", type: "side" },
+    { name: "Gyozas de cerdo", category: "Entradas & para compartir", type: "side" },
+    { name: "Empanadas camarón queso", category: "Entradas & para compartir", type: "side" },
+    { name: "Wantan", category: "Entradas & para compartir", type: "side" },
+
+    { name: "Promoción 20 piezas mixtas", category: "Promociones Ichiban", type: "promotion" },
+    { name: "Promoción 30 piezas Panko", category: "Promociones Ichiban", type: "promotion" },
+    { name: "Promoción 30 piezas mixtas", category: "Promociones Ichiban", type: "promotion" },
+    { name: "Promoción 40 piezas mixtas", category: "Promociones Ichiban", type: "promotion" },
+    { name: "Promoción 50 piezas mixtas", category: "Promociones Ichiban", type: "promotion" },
+    { name: "Promoción 60 piezas mixtas", category: "Promociones Ichiban", type: "promotion" },
+
+    { name: "Torta Corazón Ichiban", category: "Tortas Ichiban", type: "other" },
+    { name: "Torta Sushi 60 piezas", category: "Tortas Ichiban", type: "other" },
+    { name: "Torta Ichiban", category: "Tortas Ichiban", type: "other" }
+  ];
+
+  const existingNames = new Set(products.map(product => catalogNameKey(product.name)));
+  let added = 0;
+
+  for (const item of catalogBase) {
+    const possibleNames = [item.name, ...(item.aliases || [])].map(catalogNameKey);
+    if (possibleNames.some(name => existingNames.has(name))) continue;
+
+    const id = "ichiban-base-" + catalogNameKey(item.name).replace(/\s+/g, "-");
+    const response = await api("/api/products", {
+      method: "POST",
+      body: JSON.stringify({
+        id,
+        name: item.name,
+        category: item.category,
+        description: "",
+        price: 0,
+        image: "",
+        available: false,
+        featured: false,
+        product_type: item.type,
+        options: {
+          catalog_draft: true,
+          catalog_draft_note: "Completar precio, descripción, fotografía e ingredientes antes de publicar."
+        }
+      })
+    });
+
+    if (!response.ok) {
+      throw new Error("No se pudo preparar " + item.name + ": " + await response.text());
+    }
+
+    existingNames.add(catalogNameKey(item.name));
+    added++;
+  }
+
+  if (added) await load();
+  return added;
 }
 
 // ACTUALIZAR DISPONIBILIDAD O DESTACADO
@@ -2246,6 +2488,22 @@ async function updateProduct(product, changes) {
     }
 
     await load();
+
+    if (changes.available !== undefined) {
+      showAdminToast(
+        changes.available
+          ? "✓ Producto activado y disponible en el menú."
+          : "✓ Producto marcado como agotado."
+      );
+    } else if (changes.featured !== undefined) {
+      showAdminToast(
+        changes.featured
+          ? "★ Producto destacado correctamente."
+          : "✓ Se quitó el destacado del producto."
+      );
+    } else {
+      showAdminToast("✓ Producto actualizado correctamente.");
+    }
 
   } catch (error) {
     alert("No se pudo actualizar el producto: " + error.message);
@@ -2323,6 +2581,7 @@ form.elements.gohan_customizable.checked =
     $("#rollsCount").value = "1";
   }
 
+  syncSauceProductType();
   updateProductRules();
 
   $("#preview").style.display = product.image ? "block" : "none";
@@ -2330,8 +2589,26 @@ form.elements.gohan_customizable.checked =
   $("#imageFile").value = "";
 
   $("#uploadMsg").textContent = "Editando producto existente.";
-  window.scrollTo({ top: 0, behavior: "smooth" });
+  $("#productEditorPanel").open = true;
+  $("#productEditorPanel").scrollIntoView({ behavior: "smooth", block: "start" });
 }
+
+// La categoría comercial determina el tipo técnico de las salsas.
+function syncSauceProductType() {
+  const category = $("#productForm")?.elements.category;
+  const type = $("#productForm")?.elements.product_type;
+  if (!category || !type) return;
+  const isSaucesCategory = category.value.trim().toLocaleLowerCase("es-CL") === "salsas y extras";
+  if (isSaucesCategory) {
+    type.value = "sauce";
+    type.dispatchEvent(new Event("change", { bubbles: true }));
+  } else if (type.value === "sauce") {
+    type.value = "other";
+    type.dispatchEvent(new Event("change", { bubbles: true }));
+  }
+}
+
+$("#productForm")?.elements.category?.addEventListener("change", syncSauceProductType);
 
 // ACCIONES DEL CATÁLOGO
 
@@ -2369,7 +2646,12 @@ $("#items").addEventListener("click", async event => {
   }
 
   if (button.dataset.del !== undefined) {
-    if (!confirm("¿Eliminar este producto?")) return;
+    const confirmed = await confirmAdminAction(
+      "¿Estás seguro de que deseas eliminar “" + product.name + "”?",
+      "Eliminar producto",
+      "Esta acción no se puede deshacer. El producto se quitará del catálogo."
+    );
+    if (!confirmed) return;
 
     button.disabled = true;
 
@@ -2383,6 +2665,7 @@ $("#items").addEventListener("click", async event => {
         throw new Error(await response.text());
       }
 
+      showAdminToast("✓ Producto eliminado correctamente.");
       await load();
 
     } catch (error) {
@@ -2391,6 +2674,153 @@ $("#items").addEventListener("click", async event => {
     }
   }
 });
+
+
+function confirmAdminAction(message, title = "Confirmar acción", description = "") {
+  return new Promise(resolve => {
+    const overlay = document.createElement("div");
+    overlay.setAttribute("role", "presentation");
+    Object.assign(overlay.style, {
+      position: "fixed", inset: "0", zIndex: "100000",
+      display: "flex", alignItems: "center", justifyContent: "center",
+      padding: "20px", background: "rgba(8,8,8,.76)",
+      backdropFilter: "blur(5px)", WebkitBackdropFilter: "blur(5px)",
+      opacity: "0", transition: "opacity .18s ease"
+    });
+
+    const dialog = document.createElement("section");
+    dialog.setAttribute("role", "alertdialog");
+    dialog.setAttribute("aria-modal", "true");
+    dialog.setAttribute("aria-labelledby", "ichibanConfirmTitle");
+    dialog.setAttribute("aria-describedby", "ichibanConfirmMessage");
+    Object.assign(dialog.style, {
+      width: "min(440px, 100%)", padding: "28px",
+      borderRadius: "20px", background: "linear-gradient(145deg,#24211f,#171615)",
+      color: "#f3eee5", border: "1px solid rgba(201,164,92,.48)",
+      boxShadow: "0 24px 80px rgba(0,0,0,.5)",
+      transform: "translateY(12px) scale(.98)",
+      transition: "transform .2s ease", fontFamily: "inherit"
+    });
+
+    const icon = document.createElement("div");
+    icon.textContent = "!";
+    Object.assign(icon.style, {
+      width: "46px", height: "46px", display: "grid",
+      placeItems: "center", borderRadius: "50%",
+      background: "rgba(185,31,43,.16)", border: "1px solid rgba(185,31,43,.55)",
+      color: "#f07878", font: "700 25px/1 system-ui", marginBottom: "18px"
+    });
+
+    const heading = document.createElement("h2");
+    heading.id = "ichibanConfirmTitle";
+    heading.textContent = title;
+    Object.assign(heading.style, {
+      margin: "0 0 10px", color: "#f3eee5",
+      fontSize: "21px", lineHeight: "1.25", fontWeight: "750"
+    });
+
+    const messageText = document.createElement("p");
+    messageText.id = "ichibanConfirmMessage";
+    messageText.textContent = message;
+    Object.assign(messageText.style, {
+      margin: "0", color: "#fff", fontSize: "15px",
+      lineHeight: "1.5", overflowWrap: "anywhere"
+    });
+
+    const detail = document.createElement("p");
+    detail.textContent = description;
+    Object.assign(detail.style, {
+      margin: "9px 0 0", color: "#b9b1a6", fontSize: "13px", lineHeight: "1.5"
+    });
+
+    const actions = document.createElement("div");
+    Object.assign(actions.style, {
+      display: "flex", justifyContent: "flex-end", gap: "10px",
+      marginTop: "26px", flexWrap: "wrap"
+    });
+
+    const cancel = document.createElement("button");
+    cancel.type = "button";
+    cancel.textContent = "Cancelar";
+    Object.assign(cancel.style, {
+      minWidth: "112px", padding: "12px 18px", borderRadius: "11px",
+      border: "1px solid #625b52", background: "#302d29",
+      color: "#f3eee5", font: "650 14px system-ui", cursor: "pointer"
+    });
+
+    const accept = document.createElement("button");
+    accept.type = "button";
+    accept.textContent = "Sí, eliminar";
+    Object.assign(accept.style, {
+      minWidth: "124px", padding: "12px 18px", borderRadius: "11px",
+      border: "1px solid #d34b52",
+      background: "linear-gradient(135deg,#c52b35,#941923)",
+      color: "#fff", font: "700 14px system-ui",
+      boxShadow: "0 5px 16px rgba(185,31,43,.25)", cursor: "pointer"
+    });
+
+    let finished = false;
+    const finish = value => {
+      if (finished) return;
+      finished = true;
+      document.removeEventListener("keydown", onKeyDown);
+      overlay.style.opacity = "0";
+      dialog.style.transform = "translateY(12px) scale(.98)";
+      setTimeout(() => overlay.remove(), 190);
+      resolve(value);
+    };
+    const onKeyDown = event => {
+      if (event.key === "Escape") finish(false);
+      if (event.key === "Enter") finish(true);
+    };
+
+    cancel.addEventListener("click", () => finish(false));
+    accept.addEventListener("click", () => finish(true));
+    overlay.addEventListener("click", event => {
+      if (event.target === overlay) finish(false);
+    });
+    document.addEventListener("keydown", onKeyDown);
+
+    actions.append(cancel, accept);
+    dialog.append(icon, heading, messageText);
+    if (description) dialog.append(detail);
+    dialog.append(actions);
+    overlay.append(dialog);
+    document.body.append(overlay);
+    requestAnimationFrame(() => {
+      overlay.style.opacity = "1";
+      dialog.style.transform = "translateY(0) scale(1)";
+      accept.focus();
+    });
+  });
+}
+
+function showAdminToast(message, type = "success") {
+  let toast = document.getElementById("adminSaveToast");
+  if (!toast) {
+    toast = document.createElement("div");
+    toast.id = "adminSaveToast";
+    toast.setAttribute("role", "status");
+    toast.setAttribute("aria-live", "polite");
+    document.body.appendChild(toast);
+  }
+  toast.textContent = message;
+  Object.assign(toast.style, {
+    position: "fixed", top: "22px", right: "22px", zIndex: "99999",
+    maxWidth: "min(420px, calc(100vw - 32px))", padding: "15px 20px",
+    borderRadius: "14px",
+    background: type === "success" ? "linear-gradient(135deg,#202b25,#31483a)" : "#642d2d",
+    color: "#fff", border: "1px solid " + (type === "success" ? "#78a889" : "#d58b8b"),
+    boxShadow: "0 12px 35px rgba(0,0,0,.28)", font: "600 14px/1.45 system-ui,sans-serif",
+    opacity: "0", transform: "translateY(-8px)",
+    transition: "opacity .22s ease, transform .22s ease"
+  });
+  requestAnimationFrame(() => { toast.style.opacity = "1"; toast.style.transform = "translateY(0)"; });
+  clearTimeout(toast._hideTimer);
+  toast._hideTimer = setTimeout(() => {
+    toast.style.opacity = "0"; toast.style.transform = "translateY(-8px)";
+  }, 3200);
+}
 
 // CREAR O EDITAR PRODUCTOS
 
@@ -2415,10 +2845,16 @@ $("#productForm").onsubmit = async event => {
       Math.min(100, Number($("#rollsCount").value) || 1)
     );
 
-   data.options = buildProductOptions(
-  data.product_type,
-  rollsCount
-);
+    const previousProduct = products.find(product => String(product.id) === String(data.id));
+    const previousOptions = parseOptions(previousProduct?.options);
+    data.options = {
+      ...previousOptions,
+      ...buildProductOptions(data.product_type, rollsCount)
+    };
+    if (previousOptions.catalog_draft && data.price > 0 && data.available) {
+      delete data.options.catalog_draft;
+      delete data.options.catalog_draft_note;
+    }
     if (data.product_type === "handroll") {
   data.options.handroll_vegetables =
     readProductHandrollVegetables();
@@ -2445,8 +2881,9 @@ data.options.gohan_customizable =
 
       $("#uploadMsg").textContent = "Subiendo fotografía...";
       data.image = await uploadImage(file);
-    } else if (!data.image) {
-      data.image = "";
+    } else {
+      // Si no se selecciona un archivo nuevo, conservar la fotografía actual.
+      data.image = previousProduct?.image || data.image || "";
     }
 
     const response = await api("/api/products", {
@@ -2472,7 +2909,7 @@ data.options.gohan_customizable =
 
     await load();
 
-    alert("Producto guardado correctamente.");
+    showAdminToast("✓ Producto guardado correctamente. Los cambios ya están actualizados.");
 
   } catch (error) {
     alert(error.message);

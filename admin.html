@@ -1790,6 +1790,7 @@ button:disabled{
 }
 
 </style>
+<link rel="stylesheet" href="/admin.css">
 </head>
 
 <body>
@@ -1816,6 +1817,19 @@ button:disabled{
 </section>
 
 <div id="editor" hidden>
+
+<nav class="admin-shortcuts" aria-label="Accesos directos del panel">
+  <a href="#ordersDashboard">Pedidos y ventas</a>
+  <a href="#identityPanel">Identidad</a>
+  <a href="#typographyBox">Diseño y tipografía</a>
+  <a href="#gohanConfigBox">Gohan</a>
+  <a href="#customRollConfigBox">Arma tu Roll</a>
+  <a href="#weeklyPromosPanel">Promociones</a>
+  <a href="#productEditorPanel">Agregar producto</a>
+  <a href="#list">Catálogo</a>
+</nav>
+
+<div class="admin-section-heading"><span>01</span><div><strong>Operación diaria</strong><small>Controla los pedidos y revisa el movimiento de tu negocio.</small></div></div>
 
 <details class="box orders-dashboard" id="ordersDashboard">
 
@@ -1934,6 +1948,8 @@ button:disabled{
 </details>
 
 
+<div class="admin-section-heading"><span>02</span><div><strong>Personalización de la tienda</strong><small>Identidad visual y presentación de Ichiban Sushi Maki.</small></div></div>
+
 <details class="box admin-panel" id="identityPanel">
 
   <summary class="admin-panel-summary">
@@ -1965,10 +1981,12 @@ button:disabled{
         <img id="mobileLogoPreview" alt="Vista previa del logo móvil">
       </div>
 
-      <div class="photo-upload">
-        <strong>Imagen de portada</strong>
-        <input type="file" id="heroFile" accept="image/jpeg,image/png,image/webp">
-        <img id="heroPreview" alt="Vista previa de portada">
+      <div class="hero-gallery-admin">
+        <strong>Fotografías de portada (hasta 4 imágenes)</strong>
+        <p>Selecciona fotografías atractivas de tus productos. Se mostrarán en un carrusel automático. JPG, PNG o WebP; máximo 5 MB por foto.</p>
+        <div class="hero-gallery-slots">
+          <div class="photo-upload"><strong>Fotografía 1</strong><input type="file" id="heroFile1" accept="image/jpeg,image/png,image/webp"><img id="heroPreview1" alt="Vista previa de fotografía 1"></div><div class="photo-upload"><strong>Fotografía 2</strong><input type="file" id="heroFile2" accept="image/jpeg,image/png,image/webp"><img id="heroPreview2" alt="Vista previa de fotografía 2"></div><div class="photo-upload"><strong>Fotografía 3</strong><input type="file" id="heroFile3" accept="image/jpeg,image/png,image/webp"><img id="heroPreview3" alt="Vista previa de fotografía 3"></div><div class="photo-upload"><strong>Fotografía 4</strong><input type="file" id="heroFile4" accept="image/jpeg,image/png,image/webp"><img id="heroPreview4" alt="Vista previa de fotografía 4"></div>
+        </div>
       </div>
 
       <label>Color principal
@@ -1996,6 +2014,18 @@ button:disabled{
 
 </details>
 
+<details class="box admin-panel" id="storeHoursPanel">
+ <summary class="admin-panel-summary"><span><strong>Horario y estado de la tienda</strong><small>Controla los pedidos por horario o realiza un cierre de emergencia.</small></span><span class="admin-panel-toggle">Abrir sección</span></summary>
+ <div class="admin-panel-content"><div class="form">
+  <label><input type="checkbox" id="storeHoursEnabled" checked> Activar restricción automática por horario</label>
+  <p>Lunes a jueves: 13:00 a 23:00. Viernes y sábado: 13:00 a 00:00. Domingo: cerrado.</p>
+  <label><input type="checkbox" id="storeManualClosed"> Cierre manual / emergencia</label>
+  <p>Este cierre tiene prioridad sobre el horario automático.</p>
+  <label>Mensaje que verá el cliente cuando la tienda esté cerrada<textarea id="storeClosedMessage" rows="4">En estos momentos tenemos cerrado. Pronto volveremos a nuestro horario habitual.</textarea></label>
+  <p class="dialog-note">La carta seguirá visible, pero no se podrán agregar productos ni enviar pedidos. Para probar fuera de horario, desactiva temporalmente la restricción automática.</p>
+  <button type="button" class="btn btn-red" id="saveStoreOperation">Guardar horario y estado de la tienda</button><p id="storeOperationMsg" aria-live="polite"></p>
+ </div></div>
+</details>
 
 <details class="box admin-panel" id="typographyBox">
 
@@ -2169,23 +2199,25 @@ Configura los estilos de texto para computador y celular. Los cambios se guardan
   </div>
 </details>
 
+<div class="admin-section-heading"><span>03</span><div><strong>Menú y productos</strong><small>Configura preparaciones, promociones y catálogo.</small></div></div>
+
 <details class="box admin-panel" id="gohanConfigBox">
   <summary class="admin-panel-summary">
     <span>
       <strong>Configuración del Gohan</strong>
-      <small>Administra los ingredientes y proteínas disponibles para tus Gohan.</small>
+      <small>Administra las proteínas y vegetales compartidos por Gohan y Sushi Burger.</small>
     </span>
     <span class="admin-panel-toggle">Abrir sección</span>
   </summary>
 <div class="admin-panel-content">
   <p>
-    Administra los ingredientes que podrán elegir los clientes al pedir un Gohan.
+    Administra las proteínas y vegetales compartidos por Gohan y Sushi Burger, tanto individuales como en promociones semanales.
     Los cambios se guardarán en la configuración de la tienda.
   </p>
 
   <div class="form">
-    <h3>Vegetales disponibles</h3>
-    <p>El cliente podrá elegir hasta 3 vegetales o seleccionar «Sin vegetal».</p>
+    <h3>Vegetales disponibles para Gohan y Sushi Burger</h3>
+    <p>Estas opciones se comparten entre ambos productos. Gohan permite hasta 3 vegetales; Sushi Burger, hasta 2. Puedes activar o desactivar cada vegetal.</p>
 
     <div id="gohanVegetables"></div>
 
@@ -2195,8 +2227,8 @@ Configura los estilos de texto para computador y celular. Los cambios se guardan
 
     <hr>
 
-    <h3>Proteínas disponibles</h3>
-    <p>El cliente podrá elegir una proteína como máximo, o ninguna.</p>
+    <h3>Proteínas disponibles para Gohan y Sushi Burger</h3>
+    <p>El cliente debe elegir exactamente una proteína activa. Si una proteína se agota, desactívala aquí y dejará de aparecer en ambos productos y sus promociones semanales.</p>
 
     <div id="gohanProteins"></div>
 
@@ -2205,11 +2237,11 @@ Configura los estilos de texto para computador y celular. Los cambios se guardan
     </button>
 
     <div class="dialog-note">
-      El arroz sushi viene incluido. El queso crema será opcional.
-      El precio adicional de cada proteína se podrá configurar aquí.
+      El arroz sushi viene incluido en Gohan. Gohan y Sushi Burger permiten elegir queso crema con o sin.
+      El recargo adicional de cada proteína se configura aquí.
     </div>
     <button type="button" class="btn btn-red" id="saveGohanConfig">
-  Guardar configuración del Gohan
+  Guardar configuración de Gohan y Sushi Burger
 </button>
    </div>
   </div>
@@ -2289,44 +2321,106 @@ Configura los estilos de texto para computador y celular. Los cambios se guardan
   </summary>
   <div class="admin-panel-content">
 
-<form id="productForm" class="form">
+<form id="productForm" class="form product-form">
 
 <input name="id" type="hidden">
-<input name="name" placeholder="Nombre del producto" required>
-<input name="category" placeholder="Categoría" required>
-<input name="price" type="number" min="0" placeholder="Precio en pesos" required>
-<input name="image" id="imageUrl" placeholder="URL de fotografía">
 
-<div class="photo-upload">
-<strong>Fotografía desde tu computador</strong>
-<p>JPG, PNG o WebP. Máximo 5 MB.</p>
-<input id="imageFile" type="file" accept="image/jpeg,image/png,image/webp">
-<img id="preview" alt="Vista previa del producto">
-<p id="uploadMsg"></p>
+<section class="product-form-section">
+  <div class="product-form-section-heading">
+    <span>01</span>
+    <div>
+      <strong>Información general</strong>
+      <small>Identifica el producto y explica qué incluye.</small>
+    </div>
+  </div>
+  <div class="product-form-grid">
+    <label class="product-form-field product-form-field-wide">
+      Nombre del producto
+      <input name="name" placeholder="Ej. Golden Ichiban" required>
+    </label>
+    <label class="product-form-field">
+      Categoría comercial
+      <input name="category" placeholder="Seleccionar categoría" required>
+    </label>
+    <label class="product-form-field">
+      Precio en pesos
+      <input name="price" type="number" min="0" placeholder="Ej. 7990" required>
+    </label>
+    <label class="product-form-field product-form-field-wide">
+      Descripción e ingredientes
+      <textarea name="description" placeholder="Describe sus ingredientes y características."></textarea>
+    </label>
+  </div>
+</section>
+
+<section class="product-form-section">
+  <div class="product-form-section-heading">
+    <span>02</span>
+    <div>
+      <strong>Tipo y reglas del producto</strong>
+      <small>Define cómo se comportará en el carrito y qué opciones tendrá el cliente.</small>
+    </div>
+  </div>
+  <div id="productTypeSection" class="product-type-section">
+    <p class="product-form-hint">Las opciones técnicas aparecerán aquí.</p>
+  </div>
+</section>
+
+<section class="product-form-section">
+  <div class="product-form-section-heading">
+    <span>03</span>
+    <div>
+      <strong>Fotografía del producto</strong>
+      <small>Sube una imagen desde tu computador o indica una dirección web.</small>
+    </div>
+  </div>
+  <div class="product-form-grid">
+    <label class="product-form-field product-form-field-wide">
+      URL de fotografía (opcional)
+      <input name="image" id="imageUrl" placeholder="https://…">
+    </label>
+    <div class="photo-upload product-form-field-wide">
+      <strong>Elegir fotografía desde tu computador</strong>
+      <p>Formatos JPG, PNG o WebP. Tamaño máximo: 5 MB.</p>
+      <input id="imageFile" type="file" accept="image/jpeg,image/png,image/webp">
+      <img id="preview" alt="Vista previa del producto">
+      <p id="uploadMsg" aria-live="polite"></p>
+    </div>
+  </div>
+</section>
+
+<section class="product-form-section">
+  <div class="product-form-section-heading">
+    <span>04</span>
+    <div>
+      <strong>Visibilidad y promociones</strong>
+      <small>Controla cómo se muestra este producto en la tienda.</small>
+    </div>
+  </div>
+  <div class="product-form-checks">
+    <label>
+      <input name="available" type="checkbox" checked>
+      <span><strong>Disponible</strong><small>El cliente puede comprar este producto.</small></span>
+    </label>
+    <label>
+      <input name="featured" type="checkbox">
+      <span><strong>Destacar en productos</strong><small>Resalta este producto en el catálogo.</small></span>
+    </label>
+    <label>
+      <input name="weekly_promotion" type="checkbox">
+      <span><strong>Mostrar en promociones semanales</strong><small>Incluye el producto en el área de promociones semanales.</small></span>
+    </label>
+    <label>
+      <input name="gohan_customizable" type="checkbox">
+      <span><strong>Producto Gohan configurable</strong><small>Activa las opciones de personalización correspondientes.</small></span>
+    </label>
+  </div>
+</section>
+
+<div class="product-form-actions">
+  <button class="btn btn-red" type="submit">Guardar producto</button>
+  <button class="btn" type="reset">Limpiar formulario</button>
 </div>
-
-<textarea name="description" placeholder="Descripción e ingredientes"></textarea>
-
-<label>
-  <input name="available" type="checkbox" checked>
-  Disponible
-</label>
-
-<label>
-  <input name="featured" type="checkbox">
-  Destacar en productos
-</label>
-
-<label>
-  <input name="weekly_promotion" type="checkbox">
-  Mostrar en promociones semanales
-</label>
-<label>
-  <input name="gohan_customizable" type="checkbox">
-  Producto Gohan configurable
-</label>
-<button class="btn btn-red" type="submit">Guardar producto</button>
-<button class="btn" type="reset">Limpiar</button>
 
 </form>
   </div>
@@ -2341,6 +2435,34 @@ Configura los estilos de texto para computador y celular. Los cambios se guardan
     <span class="admin-panel-toggle">Abrir sección</span>
   </summary>
   <div class="admin-panel-content">
+    <div class="catalog-toolbar">
+      <div class="catalog-toolbar-heading">
+        <strong>Productos registrados</strong>
+        <span id="catalogCount" aria-live="polite">Cargando productos…</span>
+      </div>
+      <div class="catalog-filters">
+        <label class="catalog-search">
+          <span>Buscar producto</span>
+          <input id="catalogSearch" type="search" placeholder="Nombre, categoría o descripción…" autocomplete="off">
+        </label>
+        <label>
+          <span>Categoría</span>
+          <select id="catalogCategoryFilter">
+            <option value="">Todas las categorías</option>
+          </select>
+        </label>
+        <label>
+          <span>Mostrar</span>
+          <select id="catalogStatusFilter">
+            <option value="all">Todos los productos</option>
+            <option value="available">Disponibles</option>
+            <option value="unavailable">Agotados</option>
+            <option value="featured">Destacados</option>
+          </select>
+        </label>
+      </div>
+      <button type="button" class="btn btn-outline catalog-clear" id="catalogClearFilters">Limpiar filtros</button>
+    </div>
     <div id="items"></div>
   </div>
 </details>
@@ -2355,3 +2477,13 @@ Configura los estilos de texto para computador y celular. Los cambios se guardan
 
 </body>
 </html>
+
+<style>
+.hero-gallery-admin { padding:16px; margin:14px 0; border:1px solid #d5c5ac; border-radius:12px; background:#fffaf2; }
+.hero-gallery-admin > strong { display:block; font-size:17px; margin-bottom:6px; }
+.hero-gallery-admin > p { color:#62594f; line-height:1.5; }
+.hero-gallery-slots { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
+.hero-gallery-slots .photo-upload { min-width:0; }
+.hero-gallery-slots img { max-width:100%; max-height:170px; object-fit:cover; }
+@media(max-width:600px){.hero-gallery-slots{grid-template-columns:1fr;}}
+</style>

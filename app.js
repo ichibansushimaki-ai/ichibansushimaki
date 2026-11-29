@@ -17,6 +17,32 @@ let category = "";
 let settings = {};
 let cart = JSON.parse(localStorage.getItem("ichiban-cart") || "[]");
 let currentProduct = null;
+const DEFAULT_HOURS_MESSAGE = "Recuerda nuestro horarios de atención Lunes a jueves de 13:00 a 23:00 y viernes y sábado de 13:00 a 00:00 te esperamos";
+function storeStatus() {
+ const op=settings.store_operation||{};
+ if(op.manual_closed===true||op.manual_closed===1||op.manual_closed==="1") return {open:false,manual:true,message:String(op.closed_message||"En estos momentos tenemos cerrado. Pronto volveremos a nuestro horario habitual.")};
+ const enabled=op.hours_enabled!==false&&op.hours_enabled!==0&&op.hours_enabled!=="0"&&op.hours_enabled!=="false";
+ if(!enabled)return {open:true,manual:false,message:""};
+ const parts=new Intl.DateTimeFormat("en-US",{timeZone:"America/Santiago",weekday:"short",hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).formatToParts(new Date());
+ const v=Object.fromEntries(parts.map(p=>[p.type,p.value])),day=v.weekday,minutes=Number(v.hour)*60+Number(v.minute),closing=day==="Fri"||day==="Sat"?1440:1380;
+ return {open:["Mon","Tue","Wed","Thu","Fri","Sat"].includes(day)&&minutes>=780&&minutes<closing,manual:false,message:DEFAULT_HOURS_MESSAGE};
+}
+function showStoreClosedNotice(status=storeStatus()){
+ if(status.open)return;
+ const title=status.manual?"En estos momentos estamos cerrados":"Fuera de nuestro horario de atención";
+ openDialog(`
+  <div class="cart-heading">
+   <p class="cart-eyebrow">ICHIBAN SUSHI MAKI</p>
+   <h2>${title}</h2>
+   <p>Gracias por tu interés en nuestros productos</p>
+  </div>
+  <div class="dialog-note">${escapeHTML(status.message)}</div>
+  <p>Podrás revisar nuestro menú y volver a realizar tu pedido cuando estemos atendiendo.</p>
+  <button type="button" class="dialog-primary" data-close>Entendido</button>
+ `);
+}
+function requireStoreOpen(){const s=storeStatus();if(!s.open){showStoreClosedNotice(s);return false;}return true;}
+function showManualClosedNotice(){const s=storeStatus();if(!s.manual)return;showStoreClosedNotice(s);}
 
 const sample = [
   {id:"p1",name:"Golden Ichiban",category:"Rolls Signature",description:"Nuestra preparación especial de la casa.",price:7990,image:"",available:true,featured:true,product_type:"roll"},
@@ -189,6 +215,42 @@ function updateBrand(data) {
 }
 
 
+function renderHeroCarousel(images) {
+  const container = $("#heroCarousel"), dots = $("#heroDots");
+  const previous = $("#heroPrev"), next = $("#heroNext"), frame = $(".hero-art");
+  if (!container || !dots || !frame) return;
+  const validImages = (Array.isArray(images) ? images : []).filter(Boolean).slice(0, 4);
+  container.innerHTML = ""; dots.innerHTML = "";
+  frame.classList.toggle("has-slides", validImages.length > 0);
+  if (!validImages.length) { if (previous) previous.hidden = true; if (next) next.hidden = true; return; }
+  let active = 0;
+  validImages.forEach((src, index) => {
+    const slide = document.createElement("div");
+    slide.className = "hero-slide" + (index === 0 ? " active" : "");
+    const img = document.createElement("img");
+    img.src = src; img.alt = "Preparaciones de Ichiban Sushi Maki"; img.loading = index === 0 ? "eager" : "lazy";
+    slide.appendChild(img); container.appendChild(slide);
+    const dot = document.createElement("button");
+    dot.type = "button"; dot.className = "hero-dot" + (index === 0 ? " active" : "");
+    dot.setAttribute("aria-label", "Ver fotografía " + (index + 1));
+    dot.addEventListener("click", () => show(index)); dots.appendChild(dot);
+  });
+  const slides = [...container.children], indicators = [...dots.children];
+  function show(index) {
+    active = (index + validImages.length) % validImages.length;
+    slides.forEach((slide, i) => slide.classList.toggle("active", i === active));
+    indicators.forEach((dot, i) => dot.classList.toggle("active", i === active));
+  }
+  if (previous) { previous.hidden = validImages.length < 2; previous.onclick = () => show(active - 1); }
+  if (next) { next.hidden = validImages.length < 2; next.onclick = () => show(active + 1); }
+  if (window.ichibanHeroTimer) clearInterval(window.ichibanHeroTimer);
+  if (validImages.length > 1) {
+    window.ichibanHeroTimer = setInterval(() => show(active + 1), 4500);
+    frame.onmouseenter = () => clearInterval(window.ichibanHeroTimer);
+    frame.onmouseleave = () => { clearInterval(window.ichibanHeroTimer); window.ichibanHeroTimer = setInterval(() => show(active + 1), 4500); };
+  }
+}
+
 function applySettings(data) {
   settings = { ...defaultSettings, ...data };
 
@@ -215,11 +277,12 @@ function applySettings(data) {
   if (description) description.textContent = settings.description || "";
 
   const hero = $(".hero-art");
-
-  if (hero && settings.hero_image) {
-    hero.style.backgroundImage = `url("${settings.hero_image}")`;
-    hero.style.backgroundSize = "cover";
-    hero.style.backgroundPosition = "center";
+  if (hero) {
+    let heroImages = [];
+    try { heroImages = Array.isArray(settings.hero_images) ? settings.hero_images : JSON.parse(settings.hero_images || "[]"); }
+    catch { heroImages = []; }
+    if (!heroImages.length && settings.hero_image) heroImages = [settings.hero_image];
+    renderHeroCarousel(heroImages);
   }
 
 
@@ -265,6 +328,23 @@ function parseOptions(value) {
   }
 }
 
+function isSauceProduct(product) {
+  const normalize = value => String(value || "")
+    .normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+  const category = normalize(product?.category);
+  const type = normalize(product?.product_type);
+  const options = parseOptions(product?.options);
+
+  // El catálogo de "Salsas y extras" es la única fuente de salsas pagadas.
+  // Solo ofrecer productos tipificados como salsa, disponibles, con precio
+  // mayor que cero y que no sean borradores del administrador.
+  return category === "salsas y extras" &&
+    type === "sauce" &&
+    isEnabled(product?.available) &&
+    Number(product?.price || 0) > 0 &&
+    options.catalog_draft !== true;
+}
+
 function getType(product) {
   if (product.product_type && product.product_type !== "other") {
     return product.product_type;
@@ -276,7 +356,7 @@ function getType(product) {
   if (category.includes("promoc")) return "promotion";
   if (name.includes("handroll")) return "handroll";
   if (name.includes("gohan") || name.includes("bowl") ||
-      name.includes("sushi burger") || name.includes("plato")) return "dish";
+      name.includes("burger") || name.includes("plato")) return "dish";
   if (category.includes("roll")) return "roll";
   if (category.includes("bebida")) return "beverage";
   if (category.includes("salsa")) return "sauce";
@@ -496,21 +576,28 @@ function addStoreStyles() {
 }
 
 .cart-line {
-  padding:17px 0;
-  border-bottom:1px solid #d8cbbb;
+  margin:14px 0;
+  padding:18px;
+  border:1px solid #e0d3c1;
+  border-radius:12px;
+  background:#fffaf2;
+  box-shadow:0 4px 14px #3827190b;
 }
 
 .cart-line-top {
   display:flex;
   align-items:flex-start;
   justify-content:space-between;
-  gap:12px;
+  gap:14px;
+  padding-bottom:12px;
+  border-bottom:1px solid #eee4d7;
 }
 
 .cart-line-info h3 {
-  margin:0 0 5px;
+  margin:0 0 6px;
   color:#28231f;
-  font-size:16px;
+  font-size:17px;
+  line-height:1.3;
   font-weight:800;
 }
 
@@ -526,17 +613,16 @@ function addStoreStyles() {
 }
 
 .cart-line-description {
-  margin-top:12px;
-  padding:12px;
-  background:#f3ece1;
-  border:1px solid #e0d3c1;
-  border-left:3px solid #c9a45c;
-  border-radius:8px;
+  margin-top:13px;
+  padding:13px;
+  background:#f7f1e8;
+  border:1px solid #e8ddce;
+  border-radius:9px;
   color:#62584e;
-  font-size:12px;
-  line-height:1.5;
+  font-size:14px;
+  line-height:1.65;
   display:grid;
-  gap:10px;
+  gap:12px;
 }
 
 .cart-config-section {
@@ -552,7 +638,7 @@ function addStoreStyles() {
 .cart-config-title {
   display:block;
   color:#9d2029;
-  font-size:11px;
+  font-size:13px;
   font-weight:800;
   letter-spacing:.5px;
   text-transform:uppercase;
@@ -567,7 +653,7 @@ function addStoreStyles() {
 
 .cart-config-label {
   color:#81766b;
-  font-size:11px;
+  font-size:13px;
   font-weight:700;
   padding-top:4px;
 }
@@ -575,8 +661,29 @@ function addStoreStyles() {
 .cart-options {
   display:flex;
   flex-wrap:wrap;
-  gap:6px;
+  gap:8px;
   min-width:0;
+}
+
+.cart-promotion-rolls {
+  display:grid;
+  grid-template-columns:1fr;
+  gap:9px;
+}
+
+.cart-promotion-rolls .cart-option {
+  display:block !important;
+  box-sizing:border-box;
+  width:100%;
+  max-width:none;
+  min-width:0;
+  padding:13px 15px;
+  border-radius:11px;
+  font-size:14px;
+  line-height:1.65;
+  white-space:normal;
+  text-align:left;
+  overflow-wrap:break-word;
 }
 
 .cart-option {
@@ -588,9 +695,9 @@ function addStoreStyles() {
   border-radius:20px;
   background:#f7f0e5;
   color:#453b32;
-  font-size:11px;
+  font-size:13px;
   font-weight:700;
-  line-height:1.35;
+  line-height:1.5;
   overflow-wrap:anywhere;
 }
 
@@ -633,11 +740,11 @@ function addStoreStyles() {
 }
 
 .cart-summary {
-  margin-top:15px;
-  padding:15px;
-  background:#eee6da;
-  border:1px solid #d8cbbb;
-  border-radius:7px;
+  margin-top:18px;
+  padding:18px;
+  background:#f7f0e6;
+  border:1px solid #dfd0bb;
+  border-radius:12px;
 }
 
 .cart-total {
@@ -755,8 +862,14 @@ function addStoreStyles() {
   }
 
    .cart-line-description {
-    font-size:13px;
+    font-size:14px;
+    line-height:1.65;
   }
+
+  .cart-config-title { font-size:13px; }
+  .cart-config-label { font-size:14px; }
+  .cart-option { font-size:14px; line-height:1.55; }
+  .cart-promotion-rolls .cart-option { font-size:14px; padding:11px 12px; }
 .cart-line-description {
   padding:10px;
   gap:8px;
@@ -780,8 +893,9 @@ function addStoreStyles() {
 }
 
 .cart-option {
-  padding:5px 8px;
-  font-size:12px;
+  padding:6px 9px;
+  font-size:14px;
+  line-height:1.55;
 }
   .cart-summary {
     padding:13px;
@@ -801,6 +915,129 @@ function addStoreStyles() {
     padding: 16px;
     font-size: 13px;
     letter-spacing: .7px;
+  }
+}
+
+/* Presentación uniforme de todas las personalizaciones del carrito */
+.cart-line-info small {
+  font-size:13px;
+  line-height:1.5;
+}
+
+.cart-config-section {
+  gap:9px;
+  padding:12px;
+  border-radius:10px;
+}
+
+.cart-config-title {
+  font-size:13px;
+  line-height:1.45;
+}
+
+.cart-config-row {
+  grid-template-columns:105px minmax(0,1fr);
+  gap:10px;
+  align-items:start;
+}
+
+.cart-config-row > .cart-option {
+  display:block;
+  box-sizing:border-box;
+  width:100%;
+  max-width:100%;
+  min-width:0;
+  padding:8px 11px;
+  border-radius:10px;
+  font-size:14px;
+  line-height:1.6;
+  white-space:normal;
+  text-align:left;
+  overflow-wrap:anywhere;
+}
+
+.cart-config-row > .cart-options {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:flex-start;
+  gap:7px;
+}
+
+.cart-config-row > .cart-options .cart-option {
+  display:inline-flex;
+  width:auto;
+  max-width:100%;
+  padding:7px 10px;
+  border-radius:10px;
+  font-size:14px;
+  line-height:1.5;
+  white-space:normal;
+  text-align:left;
+}
+
+.cart-promotion-rolls .cart-option {
+  padding:13px 15px;
+  border-radius:10px;
+  font-size:14px;
+  line-height:1.7;
+}
+
+.cart-line-actions {
+  gap:9px;
+}
+
+.cart-line-actions button {
+  min-height:38px;
+  padding:9px 12px;
+  font-size:13px;
+}
+
+@media(max-width:600px) {
+  .cart-line {
+    padding:14px 0;
+  }
+
+  .cart-line-description {
+    padding:11px;
+    gap:9px;
+  }
+
+  .cart-config-section {
+    padding:10px;
+    gap:8px;
+  }
+
+  .cart-config-row {
+    grid-template-columns:minmax(0,1fr);
+    gap:5px;
+  }
+
+  .cart-config-label {
+    padding-top:0;
+    font-size:14px;
+  }
+
+  .cart-config-row > .cart-option {
+    font-size:14px;
+    padding:8px 10px;
+  }
+
+  .cart-config-row > .cart-options {
+    gap:6px;
+  }
+
+  .cart-promotion-rolls {
+    gap:8px;
+  }
+
+  .cart-promotion-rolls .cart-option {
+    padding:11px 12px;
+  }
+
+  .cart-line-actions button {
+    min-height:42px;
+    padding:10px 13px;
+    font-size:14px;
   }
 }
 
@@ -840,8 +1077,34 @@ function ensureCartUI() {
   updateCartCount();
 }
 
+function enhanceSauceSteppers() {
+  const root = $("#ichibanDialogContent");
+  if (!root) return;
+  if (!$("#ichibanSauceStepperStyles")) {
+    const style = document.createElement("style"); style.id = "ichibanSauceStepperStyles";
+    style.textContent = ".sauce-validation-note{margin:10px 0 14px;padding:11px 14px;border:1px solid #d9e5d8;border-radius:12px;background:#f3f8f1;color:#426044;font-size:13px;line-height:1.45;font-weight:600}.sauce-validation-note.is-error{border-color:#efb6b6;background:#fff1f1;color:#a32626}.sauce-validation-note.is-ok{border-color:#d9e5d8;background:#f3f8f1;color:#426044}.sauce-choice-list{display:grid;grid-template-columns:1fr;gap:8px;margin:12px 0 16px}.sauce-choice-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:11px 14px;background:#fff;border:1px solid #e8dfd4;border-radius:12px;min-height:54px}.sauce-choice-row label{font-weight:700;color:#29231f;margin:0}.sauce-choice-row .sauce-stepper{margin-left:auto}.sauce-choice-row input{display:none}.weekly-complimentary-sauces{padding:14px;border:1px solid #e8dfd4;border-radius:14px;background:#fbf8f3;margin:12px 0}.weekly-complimentary-sauces h3{margin:0 0 6px}.paid-sauce-row{background:#fff;border:1px solid #e8dfd4;border-radius:12px;padding:11px 14px;margin:8px 0}.cart-config-section{margin-top:14px}.sauce-stepper{display:inline-flex;align-items:center;justify-content:flex-end;gap:10px;min-width:112px}.sauce-stepper-btn{width:31px;height:31px;min-width:31px;border:2px solid #292929;border-radius:50%;background:#fff;color:#292929;font-size:22px;line-height:1;display:inline-flex;align-items:center;justify-content:center;padding:0;cursor:pointer}.sauce-stepper-btn:hover{background:#b51f2b;border-color:#b51f2b;color:#fff}.sauce-stepper-value{min-width:18px;text-align:center;font-size:16px;font-weight:800;color:#292929;font-variant-numeric:tabular-nums}.paid-sauce-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid #eadfce}.paid-sauce-name{font-weight:700;color:#29231f;line-height:1.35}.paid-sauce-price{display:block;color:#8a7664;font-size:12px;margin-top:3px}.sauce-stepper input{display:none}@media(max-width:520px){.sauce-stepper{gap:8px;min-width:104px}.sauce-stepper-btn{width:29px;height:29px;min-width:29px}.paid-sauce-row{gap:8px}}";
+    document.head.appendChild(style);
+  }
+  root.querySelectorAll("#soyCount,#teriyakiCount,#weeklySoyCount,#weeklyTeriyakiCount,.paid-sauce-quantity").forEach(input => {
+    if (input.dataset.stepperReady) return; input.dataset.stepperReady = "1";
+    const wrap = document.createElement("div"); wrap.className = "sauce-stepper";
+    const minus = document.createElement("button"); minus.type = "button"; minus.className = "sauce-stepper-btn"; minus.textContent = "−";
+    const value = document.createElement("span"); value.className = "sauce-stepper-value";
+    const plus = document.createElement("button"); plus.type = "button"; plus.className = "sauce-stepper-btn"; plus.textContent = "+";
+    const refresh = () => value.textContent = String(Math.max(0, Number(input.value) || 0));
+    const change = n => { input.value = String(Math.max(0, (Number(input.value) || 0) + n)); input.dispatchEvent(new Event("input", {bubbles:true})); input.dispatchEvent(new Event("change", {bubbles:true})); refresh(); };
+    minus.addEventListener("click", () => change(-1)); plus.addEventListener("click", () => change(1));
+    input.insertAdjacentElement("afterend", wrap); wrap.append(minus, value, plus); input.hidden = true; refresh();
+  });
+}
 function openDialog(content) {
   $("#ichibanDialogContent").innerHTML = content;
+  $("#ichibanOverlay").classList.add("open");
+  document.body.style.overflow = "hidden";
+}
+function openDialog(content) {
+  $("#ichibanDialogContent").innerHTML = content;
+  enhanceSauceSteppers();
   $("#ichibanOverlay").classList.add("open");
   document.body.style.overflow = "hidden";
 }
@@ -897,7 +1160,7 @@ function getPaidSaucesTotal(item) {
       p => String(p.id) === String(sauce.id)
     );
 
-    if (!product) return total;
+    if (!product || !isSauceProduct(product)) return total;
 
     return total + Number(product.price || 0) * Number(sauce.quantity || 0);
   }, 0);
@@ -913,6 +1176,8 @@ function cartTotal() {
 
     const gohanSurcharge =
       Number(item.config?.gohan?.proteinSurcharge || 0) * quantity;
+    const sushiBurgerSurcharge =
+      Number(item.config?.sushiBurger?.proteinSurcharge || 0) * quantity;
 const customRollSurcharge =
   (
     Number(item.config?.customRoll?.coveringSurcharge || 0) +
@@ -921,6 +1186,7 @@ const customRollSurcharge =
 return sum +
   productsTotal +
   gohanSurcharge +
+  sushiBurgerSurcharge +
   customRollSurcharge +
   getPaidSaucesTotal(item);
   }, 0);
@@ -962,12 +1228,60 @@ function cartItemDescription(item) {
       </div>
     `);
   }
-  if (config.weeklyPromo && config.weeklyPromo.offerType !== "simple") {
+  if (config.weeklyPromo && config.weeklyPromo.offerType === "sushi_burger_combo") {
+    const weekly = config.weeklyPromo;
+    sections.push(`
+      <div class="cart-config-section">
+        <strong class="cart-config-title">Personalización Sushi Burger</strong>
+        <div class="cart-config-row">
+          <span class="cart-config-label">Proteína</span>
+          <span class="cart-option">${escapeHTML(weekly.protein || "Sin proteína")}</span>
+        </div>
+        <div class="cart-config-row">
+          <span class="cart-config-label">Queso crema</span>
+          <span class="cart-option">${escapeHTML(weekly.cheese || "Sin selección")}</span>
+        </div>
+        <div class="cart-config-row">
+          <span class="cart-config-label">Vegetales</span>
+          <span class="cart-option">${weekly.vegetables?.length ? weekly.vegetables.map(escapeHTML).join(", ") : "Sin vegetales"}</span>
+        </div>
+        ${Number(weekly.proteinSurcharge ?? weekly.shrimpExtra) > 0 ? `
+          <div class="cart-config-row">
+            <span class="cart-config-label">Recargo por proteína</span>
+            <span class="cart-option">+${money(weekly.proteinSurcharge ?? weekly.shrimpExtra)}</span>
+          </div>
+        ` : ""}
+      </div>
+      <div class="cart-config-section">
+        <strong class="cart-config-title">Detalles de la promoción semanal</strong>
+        ${weekly.day ? `
+          <div class="cart-config-row">
+            <span class="cart-config-label">Día</span>
+            <span class="cart-option">${escapeHTML(weekly.day)}</span>
+          </div>
+        ` : ""}
+        ${weekly.accompaniment ? `
+          <div class="cart-config-row">
+            <span class="cart-config-label">Acompañamiento incluido</span>
+            <span class="cart-option">${escapeHTML(weekly.accompaniment)} × ${Number(item.quantity || 1)}</span>
+          </div>
+        ` : ""}
+      </div>
+    `);
+  }
+  if (config.weeklyPromo && config.weeklyPromo.offerType !== "simple" && config.weeklyPromo.offerType !== "sushi_burger_combo") {
     const weekly = config.weeklyPromo;
 
     sections.push(`
       <div class="cart-config-section">
-        <strong class="cart-config-title">Personalización del combo</strong>
+        <strong class="cart-config-title">Detalle de la promoción</strong>
+
+        ${weekly.day ? `
+          <div class="cart-config-row">
+            <span class="cart-config-label">Día</span>
+            <span class="cart-option">${escapeHTML(weekly.day)}</span>
+          </div>
+        ` : ""}
 
         ${weekly.protein ? `
           <div class="cart-config-row">
@@ -997,10 +1311,10 @@ function cartItemDescription(item) {
           </div>
         ` : ""}
 
-        ${weekly.shrimpExtra > 0 ? `
+        ${Number(weekly.proteinSurcharge ?? weekly.shrimpExtra) > 0 ? `
           <div class="cart-config-row">
-            <span class="cart-config-label">Recargo por camarón</span>
-            <span class="cart-option">+${money(weekly.shrimpExtra)}</span>
+            <span class="cart-config-label">Recargo por proteína</span>
+            <span class="cart-option">+${money(weekly.proteinSurcharge ?? weekly.shrimpExtra)}</span>
           </div>
         ` : ""}
                 ${Array.isArray(weekly.gohans) && weekly.gohans.length ? `
@@ -1138,6 +1452,14 @@ if (config.handroll) {
       </div>
     `);
   }
+  if (config.sushiBurger) {
+    const burger = config.sushiBurger;
+    sections.push(`<div class="cart-config-section"><strong class="cart-config-title">Personalización Sushi Burger</strong>
+      <div class="cart-config-row"><span class="cart-config-label">Proteína</span><span class="cart-option">${escapeHTML(burger.protein || "Sin proteína")}</span></div>
+      <div class="cart-config-row"><span class="cart-config-label">Queso crema</span><span class="cart-option">${burger.creamCheese ? "Con queso crema" : "Sin queso crema"}</span></div>
+      <div class="cart-config-row"><span class="cart-config-label">Vegetales</span><span class="cart-option">${burger.noVegetables ? "Sin vegetal" : (burger.vegetables || []).map(escapeHTML).join(", ") || "Sin vegetales"}</span></div>
+    </div>`);
+  }
   if (config.gohan) {
     const gohan = config.gohan;
 
@@ -1187,7 +1509,7 @@ if (config.handroll) {
     sections.push(`
       <div class="cart-config-section">
         <strong class="cart-config-title">Personalización Promoción Ichiban</strong>
-        <div class="cart-options">
+        <div class="cart-options cart-promotion-rolls">
           ${Array.from({ length: totalRolls }, (_, index) => `
             <span class="cart-option">
               <strong>Roll ${index + 1}</strong><br>
@@ -1216,13 +1538,22 @@ if (config.handroll) {
     sections.push(`<div class="cart-config-section">${escapeHTML(config.note)}</div>`);
   }
 
+  if (config.soy !== undefined || config.teriyaki !== undefined) {
+    sections.push(`
+      <div class="cart-config-section">
+        <strong class="cart-config-title">Salsas de cortesía</strong>
+        <span class="cart-option">${Number(config.soy || 0)} soya · ${Number(config.teriyaki || 0)} teriyaki</span>
+      </div>
+    `);
+  }
+
   if (config.paidSauces?.length) {
     const sauces = config.paidSauces.map(sauce => {
       const product = products.find(
         p => String(p.id) === String(sauce.id)
       );
 
-      if (!product) return "";
+      if (!product || !isSauceProduct(product)) return "";
 
       return `<span class="cart-option">${escapeHTML(product.name)}: ${sauce.quantity} × ${money(product.price)} = ${money(product.price * sauce.quantity)}</span>`;
     }).join("");
@@ -1242,14 +1573,21 @@ if (config.handroll) {
 
 
 function openWeeklyPromo(promo, editingItem = null) {
+  if (!requireStoreOpen()) return;
   const components = promo.components || {};
   const type = promo.offer_type || "simple";
 
   const handrollProteins = components.handroll_proteins || [];
   const handrollVegetables = components.handroll_vegetables || [];
-  const burgerProteins = components.burger_proteins || [];
-  const burgerVegetables = components.burger_vegetables || [];
+  const sharedDishIngredients = parseOptions(settings.gohan_config);
+  const sharedProteins = (sharedDishIngredients.proteins || []).filter(item => item.active !== false && item.name);
+  const sharedVegetables = (sharedDishIngredients.vegetables || []).filter(item => item.active !== false && item.name);
+  const burgerProteins = sharedProteins.map(item => item.name);
+  const burgerVegetables = sharedVegetables.map(item => item.name);
+  const gohanProteins = sharedProteins.map(item => item.name);
+  const gohanVegetables = sharedVegetables.map(item => item.name);
   const savedConfig = editingItem?.config?.weeklyPromo || {};
+  const weeklyPaidSauces = products.filter(isSauceProduct);
     const customComboComponents = Array.isArray(
     components.custom_combo_components
   )
@@ -1434,46 +1772,38 @@ if (type === "simple") {
 
 
 if (type === "sushi_burger_combo") {
-  options = `
-    <h3>Personaliza tu Sushi Burger</h3>
-
-    <strong>Elige tu proteína</strong>
-    ${choices(burgerProteins, "weeklyProtein", true, savedProtein)}
-
-    <strong>Elige hasta 2 vegetales</strong>
-    ${burgerVegetables.map(value => `
-      <label>
-        <input
-          type="checkbox"
-          name="weeklyVegetable"
-          value="${escapeHTML(value)}"
-          ${savedVegetables.includes(value) ? "checked" : ""}
-        >
-        ${escapeHTML(value)}
-      </label>
-    `).join("")}
-
-    ${components.burger_no_vegetable
-      ? "<p>Puedes dejar los vegetales sin seleccionar.</p>"
-      : "<p>Debes seleccionar al menos un vegetal.</p>"}
-
-    ${components.burger_cheese ? `
-      <strong>Queso crema</strong>
-      <label>
-        <input type="radio" name="weeklyCheese" value="Con queso crema"
-          ${savedCheese === "Con queso crema" || !savedCheese ? "checked" : ""}>
-        Con queso crema
-      </label>
-      <label>
-        <input type="radio" name="weeklyCheese" value="Sin queso crema"
-          ${savedCheese === "Sin queso crema" ? "checked" : ""}>
-        Sin queso crema
-      </label>
-    ` : ""}
-  `;
-} else if (type === "gohan_combo") {
-  const gohanProteins = components.gohan_proteins || [];
-  const gohanVegetables = components.gohan_vegetable_options || [];
+   options = `
+     <div class="dialog-note">
+       <strong>Personaliza tu Sushi Burger</strong><br>
+       Elige una proteína disponible, hasta 2 vegetales y queso crema con o sin.
+     </div>
+     <h3>Queso crema</h3>
+     <select id="weeklyBurgerCheese">
+       <option value="Con queso crema" ${savedCheese !== "Sin queso crema" ? "selected" : ""}>Con queso crema</option>
+       <option value="Sin queso crema" ${savedCheese === "Sin queso crema" ? "selected" : ""}>Sin queso crema</option>
+     </select>
+     <h3>Elige tus vegetales (máximo 2)</h3>
+     <div id="weeklyBurgerVegetableChoices">
+       ${sharedVegetables.map(item => `
+         <label class="veg-row">
+           <input type="checkbox" class="weekly-burger-vegetable" value="${escapeHTML(item.name)}" ${savedVegetables.includes(item.name) ? "checked" : ""}>
+           ${escapeHTML(item.name)}
+         </label>
+       `).join("")}
+     </div>
+     <p class="dialog-note" id="weeklyBurgerVegetableValidation">${savedVegetables.length} de 2 vegetales seleccionados.</p>
+     <h3>Elige exactamente una proteína (obligatoria)</h3>
+     <select id="weeklyBurgerProtein" required>
+       <option value="">Selecciona una proteína</option>
+       ${sharedProteins.map(item => `
+         <option value="${escapeHTML(item.name)}" data-surcharge="${Number(item.surcharge) || 0}" ${savedProtein === item.name || (!savedProtein && sharedProteins[0] === item) ? "selected" : ""}>
+           ${escapeHTML(item.name)}${Number(item.surcharge) > 0 ? ` (+${money(item.surcharge)})` : ""}
+         </option>
+       `).join("")}
+     </select>
+     <p class="dialog-note" id="weeklyBurgerPriceNote">El precio base no cambia según los ingredientes, salvo recargos de proteína.</p>
+   `;
+ } else if (type === "gohan_combo") {
   const savedGohans = savedConfig.gohans || [];
   const gohanCount = Math.max(1, Number(editingItem?.quantity || 1));
 
@@ -1516,7 +1846,7 @@ options = `
             </label>
           `).join("")}
 
-          ${components.gohan_cheese ? `
+          ${true ? `
             <strong>Queso crema</strong>
             <label>
               <input
@@ -1552,10 +1882,18 @@ options = `
   `;
 }
 
+  const initialWeeklySauceCount = ["gohan_combo", "sushi_burger_combo"].includes(type)
+    ? 2 * Math.max(1, Number(editingItem?.quantity || 1))
+    : 0;
+
   // Mostrar el acompañamiento fijo incluido en la promoción
-  const accompaniment = (
-    components.weekly_accompaniments || []
-  ).find(item => String(item).trim()) || "";
+  const accompanimentOptions = Array.isArray(components.weekly_accompaniments)
+    ? components.weekly_accompaniments
+    : String(components.weekly_accompaniments || promo.accompaniment || "")
+        .split(/\r?\n/)
+        .map(item => item.trim())
+        .filter(Boolean);
+  const accompaniment = accompanimentOptions.find(item => String(item).trim()) || "";
 
   if (type !== "simple" && accompaniment) {
     options += `
@@ -1569,6 +1907,7 @@ options = `
     <div class="weekly-promo-dialog">
       <h2>${escapeHTML(promo.name || "Promoción Ichiban")}</h2>
       <p>${escapeHTML(promo.description || "")}</p>
+      <p class="weekly-promo-price"><strong id="weeklyUnitPrice" style="font-size:1.4em;font-weight:700;display:inline-block;"></strong></p>
 
       ${options}
 
@@ -1579,9 +1918,27 @@ options = `
         <button type="button" id="weeklyPlus">+</button>
       </div>
 
-      <p>Precio unitario: <strong id="weeklyUnitPrice"></strong></p>
       <h3>Total: <span id="weeklyTotal"></span></h3>
+      ${initialWeeklySauceCount ? `
+        <div class="weekly-complimentary-sauces">
+          <h3>Salsas de cortesía</h3>
+          <p>Incluye exactamente 2 salsas por producto. Distribúyelas entre soya y teriyaki.</p>
+          <div class="sauce-choice-list">
+            <div class="sauce-choice-row"><label for="weeklySoyCount">Soya</label><input id="weeklySoyCount" type="number" min="0" value="${Number(editingItem?.config?.soy ?? savedConfig.soy ?? 0)}"></div>
+            <div class="sauce-choice-row"><label for="weeklyTeriyakiCount">Teriyaki</label><input id="weeklyTeriyakiCount" type="number" min="0" value="${Number(editingItem?.config?.teriyaki ?? savedConfig.teriyaki ?? 0)}"></div>
+          </div>
+          <p id="weeklySauceValidation" class="sauce-validation-note">Las salsas de cortesía son opcionales. Puedes elegir hasta ${initialWeeklySauceCount}.</p>
+        </div>
+      ` : ""}
 
+      <section class="cart-config-section">
+        <strong class="cart-config-title">Salsas adicionales (con costo)</strong>
+        <p>Se agregan aparte de las salsas de cortesía.</p>
+        ${weeklyPaidSauces.length ? weeklyPaidSauces.map(sauce => {
+          const saved = (editingItem?.config?.paidSauces || []).find(item => String(item.id) === String(sauce.id));
+          return `<div class="paid-sauce-row"><div class="paid-sauce-name">${escapeHTML(sauce.name)}<span class="paid-sauce-price">${money(sauce.price)} c/u</span></div><input type="number" class="paid-sauce-quantity" data-sauce-id="${escapeHTML(sauce.id)}" min="0" value="${Number(saved?.quantity || 0)}"></div>`;
+        }).join("") : "<p>No hay salsas adicionales disponibles.</p>"}
+      </section>
       <button type="button" class="dialog-primary" id="weeklyAddCart">
         Agregar al pedido
       </button>
@@ -1593,6 +1950,27 @@ options = `
   `);
 
   let quantity = Number(editingItem?.quantity || 1);
+  const updateWeeklySauceCounts = () => {
+    const soyInput = $("#weeklySoyCount");
+    const teriyakiInput = $("#weeklyTeriyakiCount");
+    if (!soyInput || !teriyakiInput) return;
+    const total = Number(soyInput.value || 0) + Number(teriyakiInput.value || 0);
+    const maximum = 2 * quantity;
+    const note = $("#weeklySauceValidation");
+    if (note) {
+      const valid = total <= maximum;
+      note.classList.toggle("is-error", !valid);
+      note.classList.toggle("is-ok", valid);
+      note.textContent = valid
+        ? (total === 0 ? "No deseas salsas de cortesía. Puedes continuar." : `Seleccionaste ${total} de ${maximum} salsas de cortesía.`)
+        : `Excediste el máximo: puedes elegir hasta ${maximum} salsas de cortesía.`;
+    }
+  };
+  [$("#weeklySoyCount"), $("#weeklyTeriyakiCount")].filter(Boolean).forEach(input => {
+    input.addEventListener("input", updateWeeklySauceCounts);
+  });
+  updateWeeklySauceCounts();
+
 let weeklyGohanDrafts = (savedConfig.gohans || []).map(gohan => ({
   ...gohan,
   vegetables: [...(gohan.vegetables || [])]
@@ -1755,8 +2133,8 @@ const renderWeeklyGohanConfigs = () => {
     weeklyGohanDrafts[index] = gohan;
   });
 
-  const proteins = components.gohan_proteins || [];
-  const vegetables = components.gohan_vegetable_options || [];
+  const proteins = gohanProteins;
+  const vegetables = gohanVegetables;
 
   container.innerHTML = `
     <h3>Personaliza tus Gohan</h3>
@@ -1796,7 +2174,7 @@ const renderWeeklyGohanConfigs = () => {
             </label>
           `).join("")}
 
-          ${components.gohan_cheese ? `
+          ${true ? `
             <strong>Queso crema</strong>
             <label>
               <input
@@ -1998,7 +2376,7 @@ const renderCustomComboConfigs = () => {
 };
 
   const basePrice = Number(savedConfig.basePrice ?? promo.price ?? 0);
-  const shrimpExtra = Number(components.burger_shrimp_extra || 0);
+  const burgerProteinConfig = sharedProteins;
 
  const form = $("#ichibanDialogContent");
 
@@ -2013,13 +2391,15 @@ if (type === "handroll_combo") {
   if (type === "custom_combo") {
   renderCustomComboConfigs();
 }
-  const getProtein = () =>
-    form.querySelector('[name="weeklyProtein"]:checked')?.value || "";
+  const getProtein = () => form.querySelector("#weeklyBurgerProtein")?.value || "";
 
-  const getExtra = () =>
-    type === "sushi_burger_combo" && getProtein() === "Camarón"
-      ? shrimpExtra
-      : 0;
+  const getExtra = () => {
+    if (type !== "sushi_burger_combo") return 0;
+    const selected = burgerProteinConfig.find(item =>
+      String(item.name).trim().toLowerCase() === getProtein().trim().toLowerCase()
+    );
+    return Math.max(0, Number(selected?.surcharge || 0));
+  };
 
   const updatePrice = () => {
     const unitPrice = basePrice + getExtra();
@@ -2027,12 +2407,20 @@ if (type === "handroll_combo") {
     $("#weeklyQuantity").textContent = quantity;
     $("#weeklyUnitPrice").textContent = money(unitPrice);
     $("#weeklyTotal").textContent = money(unitPrice * quantity);
+      const selectedProtein = form.querySelector("#weeklyBurgerProtein");
+    const priceNote = $("#weeklyBurgerPriceNote");
+    const surcharge = Number(selectedProtein?.selectedOptions?.[0]?.dataset.surcharge || 0);
+    if (priceNote) priceNote.textContent = surcharge > 0
+      ? `Recargo por proteína: ${money(surcharge)} por unidad.`
+      : "Sin recargo adicional por proteína.";
   };
 
  $("#weeklyMinus").addEventListener("click", () => {
   if (quantity > 1) quantity--;
 
-  updatePrice();
+  
+   updateWeeklySauceCounts();
+updatePrice();
      if (type === "simple") {
     renderSimpleOffers();
   }
@@ -2052,7 +2440,9 @@ if (type === "handroll_combo") {
 $("#weeklyPlus").addEventListener("click", () => {
   quantity++;
 
-  updatePrice();
+  
+   updateWeeklySauceCounts();
+updatePrice();
     if (type === "simple") {
     renderSimpleOffers();
   }
@@ -2070,16 +2460,15 @@ if (type === "handroll_combo") {
 });
 
   form.addEventListener("change", event => {
-    if (event.target.name === "weeklyVegetable" &&
-        type === "sushi_burger_combo") {
-      const selected = form.querySelectorAll(
-        '[name="weeklyVegetable"]:checked'
-      );
-
+    if (event.target.classList.contains("weekly-burger-vegetable") && type === "sushi_burger_combo") {
+      const selected = form.querySelectorAll(".weekly-burger-vegetable:checked");
       if (selected.length > 2) {
         event.target.checked = false;
         alert("Puedes elegir máximo 2 vegetales.");
       }
+      const count = form.querySelectorAll(".weekly-burger-vegetable:checked").length;
+      const message = $("#weeklyBurgerVegetableValidation");
+      if (message) message.textContent = `${count} de 2 vegetales seleccionados.`;
     }
 
     if (
@@ -2108,11 +2497,19 @@ if (
   });
 
   $("#weeklyAddCart").addEventListener("click", () => {
+    if (!requireStoreOpen()) return;
     const protein = getProtein();
+    const weeklySauceSoy = Math.max(0, Number($("#weeklySoyCount")?.value || 0));
+    const weeklySauceTeriyaki = Math.max(0, Number($("#weeklyTeriyakiCount")?.value || 0));
+    const expectedWeeklySauces = ["gohan_combo", "sushi_burger_combo"].includes(type) ? 2 * quantity : 0;
+    if (expectedWeeklySauces && weeklySauceSoy + weeklySauceTeriyaki > expectedWeeklySauces) {
+      updateWeeklySauceCounts();
+      return;
+    }
 
     const vegetables = type === "handroll_combo"
       ? []
-      : [...form.querySelectorAll('[name="weeklyVegetable"]:checked')]
+      : [...form.querySelectorAll(type === "sushi_burger_combo" ? ".weekly-burger-vegetable:checked" : '[name="weeklyVegetable"]:checked')]
           .map(el => el.value);
 
    const handrolls = type === "handroll_combo"
@@ -2246,18 +2643,9 @@ if (
       return;
     }
 
-    if (
-      type === "sushi_burger_combo" &&
-      !components.burger_no_vegetable &&
-      !vegetables.length
-    ) {
-      alert("Debes seleccionar al menos un vegetal.");
-      return;
-    }
-
-    const cheese = form.querySelector(
-      '[name="weeklyCheese"]:checked'
-    )?.value || "";
+    const cheese = type === "sushi_burger_combo"
+      ? (form.querySelector("#weeklyBurgerCheese")?.value || "Con queso crema")
+      : (form.querySelector('[name="weeklyCheese"]:checked')?.value || "");
 
     const extra = getExtra();
 
@@ -2294,8 +2682,14 @@ if (
   quantity,
   product_type: "weekly_promo",
   config: {
-            weeklyPromo: {
+    ...(expectedWeeklySauces ? {
+      soy: weeklySauceSoy,
+      teriyaki: weeklySauceTeriyaki
+    } : {}),
+    paidSauces: Array.from(form.querySelectorAll(".paid-sauce-quantity")).map(input => ({ id: input.dataset.sauceId, quantity: Math.max(0, Number(input.value) || 0) })).filter(sauce => sauce.quantity > 0),
+    weeklyPromo: {
           promoId: promo.id,
+          day: promo.day || "",
           offerType: type,
           protein,
 vegetables,
@@ -2304,9 +2698,10 @@ gohans,
 handrolls,
 simpleOffers,
 customCombo,
-shrimpExtra: extra,
+proteinSurcharge: extra,
 basePrice,
-          accompaniment
+          accompaniment,
+          accompanimentOptions
         },
 
     
@@ -2334,6 +2729,7 @@ if (editingItem) {
 }
 
 function openProduct(product, editingItem = null) {
+  if (!requireStoreOpen()) return;
   currentProduct = product;
 
   const type = getType(product);
@@ -2344,7 +2740,8 @@ function openProduct(product, editingItem = null) {
   const isRoll = type === "roll";
   const isHandroll = type === "handroll";
   const isDish = type === "dish";
-const isGohan = isDish && options.gohan_customizable === true;
+  const isGohan = isDish && options.gohan_customizable === true;
+  const isSushiBurger = isDish && String(product.name || "").toLowerCase().includes("burger");
     const isCustomRoll = isRoll && options.custom_roll === true;
   const rollCount = isPromo
     ? Math.max(1, Number(options.rolls_count || 1))
@@ -2358,12 +2755,7 @@ const isGohan = isDish && options.gohan_customizable === true;
         ? 2
         : 0;
 
-  const paidSauceProducts = (isRoll || isPromo || isHandroll || isDish)
-    ? products.filter(p =>
-        isEnabled(p.available) &&
-        getType(p) === "sauce"
-      )
-    : [];
+  const paidSauceProducts = products.filter(isSauceProduct);
 
   let configuration = "";
 
@@ -2575,79 +2967,37 @@ const isGohan = isDish && options.gohan_customizable === true;
     ` : ""}
   `;
   
-} else if (isGohan) {
-  const gohanSettings = parseOptions(settings.gohan_config);
-
-  const vegetables = (gohanSettings.vegetables || [])
-    .filter(item => item.active && item.name);
-
-  const proteins = (gohanSettings.proteins || [])
-    .filter(item => item.active && item.name);
-
-  const savedGohan = initialConfig.gohan || {};
-  const savedVegetables = savedGohan.vegetables || [];
-
+} else if (isGohan || isSushiBurger) {
+  const ingredientSettings = parseOptions(settings.gohan_config);
+  const vegetables = (ingredientSettings.vegetables || []).filter(item => item.active !== false && item.name);
+  const proteins = (ingredientSettings.proteins || []).filter(item => item.active !== false && item.name);
+  const savedSelection = isGohan ? (initialConfig.gohan || {}) : (initialConfig.sushiBurger || {});
+  const savedVegetables = savedSelection.vegetables || [];
+  const maxVegetables = isGohan ? 3 : 2;
   configuration = `
-    <div class="dialog-note">
-      <strong>Personaliza tu Gohan</strong><br>
-      Incluye arroz sushi. Elige tus ingredientes a tu gusto.
-    </div>
-
+    <div class="dialog-note"><strong>Personaliza tu ${isGohan ? "Gohan" : "Sushi Burger"}</strong><br>
+    ${isGohan ? "Incluye arroz sushi." : "Personaliza tu Sushi Burger."}
+    Elige una proteína disponible, hasta ${maxVegetables} vegetales y queso crema con o sin.</div>
     <h3>Queso crema</h3>
-    <select id="gohanCreamCheese">
-      <option value="yes" ${savedGohan.creamCheese !== false ? "selected" : ""}>Con queso crema</option>
-      <option value="no" ${savedGohan.creamCheese === false ? "selected" : ""}>Sin queso crema</option>
+    <select id="dishCreamCheese">
+      <option value="yes" ${savedSelection.creamCheese !== false ? "selected" : ""}>Con queso crema</option>
+      <option value="no" ${savedSelection.creamCheese === false ? "selected" : ""}>Sin queso crema</option>
     </select>
-
-    <h3>Elige tus vegetales (máximo 3)</h3>
+    <h3>Elige tus vegetales (máximo ${maxVegetables})</h3>
     <div id="gohanVegetableChoices">
-      ${vegetables.map((item, index) => `
-        <label class="veg-row">
-          <input
-            type="checkbox"
-            class="gohan-vegetable"
-            value="${escapeHTML(item.name)}"
-            ${savedVegetables.includes(item.name) ? "checked" : ""}
-          >
-          ${escapeHTML(item.name)}
-        </label>
-      `).join("")}
-
-      <label class="veg-row">
-        <input
-          type="checkbox"
-          id="gohanNoVegetables"
-          ${savedGohan.noVegetables ? "checked" : ""}
-        >
-        Sin vegetal
-      </label>
+      ${vegetables.map(item => `<label class="veg-row"><input type="checkbox" class="gohan-vegetable" value="${escapeHTML(item.name)}" ${savedVegetables.includes(item.name) ? "checked" : ""}>${escapeHTML(item.name)}</label>`).join("")}
+      ${isGohan ? `<label class="veg-row"><input type="checkbox" id="gohanNoVegetables" ${savedSelection.noVegetables ? "checked" : ""}>Sin vegetal</label>` : ""}
     </div>
-
-    <p class="dialog-note" id="gohanVegetableValidation">
-      Puedes elegir hasta 3 vegetales o seleccionar Sin vegetal.
-    </p>
-
-    <h3>Elige tu proteína (opcional)</h3>
-    <select id="gohanProtein">
-      <option value="">Sin proteína</option>
-      ${proteins.map(item => `
-        <option
-          value="${escapeHTML(item.name)}"
-          data-surcharge="${Number(item.surcharge) || 0}"
-          ${savedGohan.protein === item.name ? "selected" : ""}
-        >
-          ${escapeHTML(item.name)}
-          ${Number(item.surcharge) > 0 ? ` (+${money(item.surcharge)})` : ""}
-        </option>
-      `).join("")}
+    <p class="dialog-note" id="gohanVegetableValidation">Puedes elegir hasta ${maxVegetables} vegetales.</p>
+    <h3>Elige exactamente una proteína (obligatoria)</h3>
+    <select id="dishProtein" required>
+      <option value="">Selecciona una proteína</option>
+      ${proteins.map(item => `<option value="${escapeHTML(item.name)}" data-surcharge="${Number(item.surcharge) || 0}" ${savedSelection.protein === item.name ? "selected" : ""}>${escapeHTML(item.name)}${Number(item.surcharge) > 0 ? ` (+${money(item.surcharge)})` : ""}</option>`).join("")}
     </select>
-
-    <p class="dialog-note" id="gohanPriceNote">
-      El precio base no cambia según los ingredientes, salvo los recargos de proteína.
-    </p>
+    <p class="dialog-note" id="gohanPriceNote">El precio base no cambia según los ingredientes, salvo recargos de proteína.</p>
   `;
 } else if (isDish) {
-  configuration = `<div class="dialog-note">Incluye hasta 2 salsas de cortesía por unidad. No incluye palitos.</div>`;
+  configuration = `<div class="dialog-note">Incluye exactamente 2 salsas de cortesía por unidad. No incluye palitos.</div>`;
 }
 
 
@@ -2655,25 +3005,25 @@ const isGohan = isDish && options.gohan_customizable === true;
 
   const initialSoy = editingItem
     ? Number(initialConfig.soy || 0)
-    : freePerUnit;
+    : 0;
 
   const initialTeriyaki = Number(initialConfig.teriyaki || 0);
 
   const sauceFields = freePerUnit > 0 ? `
     <h3>Salsas de cortesía</h3>
     <p>Elige cómo distribuir las ${freePerUnit} salsas incluidas por unidad.</p>
-    <div class="dialog-grid">
-      <div>
+    <div class="sauce-choice-list">
+      <div class="sauce-choice-row">
         <label for="soyCount">Soya</label>
         <input id="soyCount" type="number" min="0" value="${initialSoy}">
       </div>
-      <div>
+      <div class="sauce-choice-row">
         <label for="teriyakiCount">Teriyaki</label>
         <input id="teriyakiCount" type="number" min="0" value="${initialTeriyaki}">
       </div>
     </div>
-    <p id="sauceValidation" class="dialog-note">
-      Total de cortesía: ${freePerUnit}. No se pueden superar las unidades incluidas.
+    <p id="sauceValidation" class="sauce-validation-note">
+      Puedes elegir hasta ${freePerUnit * initialQuantity} salsas de cortesía. Si no deseas ninguna, puedes continuar sin seleccionar.
     </p>
   ` : `<div class="dialog-note">Este producto no incluye salsas de cortesía.</div>`;
 
@@ -2690,8 +3040,8 @@ const isGohan = isDish && options.gohan_customizable === true;
       );
 
       return `
-        <div class="veg-row">
-          <label>${escapeHTML(sauce.name)} · ${money(sauce.price)}</label>
+        <div class="paid-sauce-row">
+          <div class="paid-sauce-name">${escapeHTML(sauce.name)}<span class="paid-sauce-price">${money(sauce.price)} c/u</span></div>
           <input
             type="number"
             class="paid-sauce-quantity"
@@ -2730,73 +3080,37 @@ const isGohan = isDish && options.gohan_customizable === true;
     <button type="button" class="dialog-secondary" data-close>Seguir mirando la carta</button>
   `);
 
-  if (isGohan) {
-    const vegetableChecks = Array.from(
-      document.querySelectorAll(".gohan-vegetable")
-    );
+  if (isGohan || isSushiBurger) {
+    const checks = Array.from(document.querySelectorAll(".gohan-vegetable"));
     const noVegetables = $("#gohanNoVegetables");
-    const vegetableValidation = $("#gohanVegetableValidation");
-
-    function validateGohanVegetables() {
-      const selected = vegetableChecks.filter(input => input.checked);
-
-      if (selected.length > 3) {
-        const lastSelected = selected[selected.length - 1];
-        lastSelected.checked = false;
+    const message = $("#gohanVegetableValidation");
+    const max = isGohan ? 3 : 2;
+    const validate = () => {
+      const selected = checks.filter(input => input.checked);
+      if (selected.length > max) selected[selected.length - 1].checked = false;
+      if (noVegetables) {
+        noVegetables.disabled = selected.length > 0;
+        checks.forEach(input => { input.disabled = noVegetables.checked; });
       }
-
-      const hasNoVegetables = noVegetables.checked;
-
-      vegetableChecks.forEach(input => {
-        input.disabled = hasNoVegetables;
-      });
-
-      noVegetables.disabled = vegetableChecks.some(
-        input => input.checked
-      );
-
-      vegetableValidation.textContent = hasNoVegetables
-        ? "Has elegido Sin vegetal."
-        : `${vegetableChecks.filter(input => input.checked).length} de 3 vegetales seleccionados.`;
-    }
-
-    vegetableChecks.forEach(input => {
-      input.addEventListener("change", validateGohanVegetables);
-    });
-
-    noVegetables.addEventListener("change", validateGohanVegetables);
-
-    validateGohanVegetables();
+      if (message) message.textContent = noVegetables?.checked ? "Has elegido Sin vegetal." : `${checks.filter(input => input.checked).length} de ${max} vegetales seleccionados.`;
+    };
+    checks.forEach(input => input.addEventListener("change", validate));
+    noVegetables?.addEventListener("change", validate);
+    validate();
+    const proteinSelect = $("#dishProtein");
+    const priceNote = $("#gohanPriceNote");
+    const updateProteinPrice = () => {
+      const selected = proteinSelect.options[proteinSelect.selectedIndex];
+      const surcharge = Number(selected?.dataset.surcharge || 0);
+      if (priceNote) priceNote.textContent = surcharge > 0 ? `Recargo por proteína: ${money(surcharge)} por unidad.` : "Sin recargo adicional por proteína.";
+    };
+    proteinSelect?.addEventListener("change", updateProteinPrice);
+    updateProteinPrice();
   }
 
   const soy = $("#soyCount");
   const teriyaki = $("#teriyakiCount");
   const quantity = $("#productQuantity");
-  
-  if (isGohan) {
-    const proteinSelect = $("#gohanProtein");
-    const priceNote = $("#gohanPriceNote");
-
-    function updateGohanProteinPrice() {
-      const selectedOption =
-        proteinSelect.options[proteinSelect.selectedIndex];
-
-      const surcharge = Number(
-        selectedOption.dataset.surcharge || 0
-      );
-
-      priceNote.textContent = surcharge > 0
-        ? `Recargo por proteína: ${money(surcharge)} por Gohan.`
-        : "Sin recargo adicional por proteína.";
-    }
-
-    proteinSelect.addEventListener(
-      "change",
-      updateGohanProteinPrice
-    );
-
-    updateGohanProteinPrice();
-  }
 
     if (isPromo) {
   quantity.addEventListener("input", () => {
@@ -2879,15 +3193,19 @@ const isGohan = isDish && options.gohan_customizable === true;
 }
   function validateSauces() {
     if (!soy || !teriyaki) return true;
-
     const total = Number(soy.value || 0) + Number(teriyaki.value || 0);
     const maximum = freePerUnit * Number(quantity.value || 1);
-    const valid = total === maximum;
-
-    $("#sauceValidation").textContent = valid
-      ? `Correcto: ${total} salsas de cortesía seleccionadas.`
-      : `Debes distribuir exactamente ${maximum} salsas entre soya y teriyaki.`;
-
+    const note = $("#sauceValidation");
+    const valid = total <= maximum;
+    if (note) {
+      note.classList.toggle("is-error", !valid);
+      note.classList.toggle("is-ok", valid);
+      note.textContent = valid
+        ? (total === 0
+            ? "No deseas salsas de cortesía. Puedes continuar."
+            : `Seleccionaste ${total} de ${maximum} salsas de cortesía.`)
+        : `Excediste el máximo: puedes elegir hasta ${maximum} salsas de cortesía.`;
+    }
     return valid;
   }
 
@@ -2924,6 +3242,7 @@ if (isCustomRoll) {
   updateCustomRollPrice();
 }
   $("#confirmAdd").addEventListener("click", () => {
+    if (!requireStoreOpen()) return;
     const qty = Math.max(1, Math.min(20, Number(quantity.value) || 1));
     const config = {};
 if (isCustomRoll) {
@@ -2949,8 +3268,8 @@ if (isCustomRoll) {
       const soyValue = Math.max(0, Number(soy.value) || 0);
       const teriyakiValue = Math.max(0, Number(teriyaki.value) || 0);
 
-      if (soyValue + teriyakiValue !== freePerUnit * qty) {
-        alert("Distribuye todas las salsas de cortesía entre soya y teriyaki.");
+      if (soyValue + teriyakiValue > freePerUnit * qty) {
+        validateSauces();
         return;
       }
 
@@ -2980,26 +3299,21 @@ if (isHandroll) {
   };
 }
 
-    if (isGohan) {
-      const selectedVegetables = Array.from(
-        document.querySelectorAll(".gohan-vegetable:checked")
-      ).map(input => input.value);
-
-      const noVegetables = $("#gohanNoVegetables").checked;
-
-      const proteinSelect = $("#gohanProtein");
-      const selectedProtein =
-        proteinSelect.options[proteinSelect.selectedIndex];
-
-      config.gohan = {
-        creamCheese: $("#gohanCreamCheese").value === "yes",
+    if (isGohan || isSushiBurger) {
+      const selectedVegetables = Array.from(document.querySelectorAll(".gohan-vegetable:checked")).map(input => input.value);
+      const noVegetables = Boolean($("#gohanNoVegetables")?.checked);
+      const proteinSelect = $("#dishProtein");
+      if (!proteinSelect?.value) { alert("Debes seleccionar exactamente una proteína disponible."); return; }
+      const selectedProtein = proteinSelect.options[proteinSelect.selectedIndex];
+      const selection = {
+        creamCheese: $("#dishCreamCheese").value === "yes",
         vegetables: noVegetables ? [] : selectedVegetables,
         noVegetables,
         protein: proteinSelect.value,
-        proteinSurcharge: Number(
-          selectedProtein.dataset.surcharge || 0
-        )
+        proteinSurcharge: Number(selectedProtein.dataset.surcharge || 0)
       };
+      if (isGohan) config.gohan = selection;
+      else config.sushiBurger = selection;
     }
 
     if (isRoll || isPromo) {
@@ -3051,6 +3365,7 @@ if (isHandroll) {
 
 
 function openFulfillment() {
+  if (!requireStoreOpen()) return;
   openDialog(`
     <h2>¿Cómo deseas recibir tu pedido?</h2>
 
@@ -3220,6 +3535,8 @@ const lines = cart.map(item => {
 
   const gohanSurcharge =
     Number(item.config?.gohan?.proteinSurcharge || 0) * quantity;
+  const sushiBurgerSurcharge =
+    Number(item.config?.sushiBurger?.proteinSurcharge || 0) * quantity;
 const customRollSurcharge =
   (
     Number(item.config?.customRoll?.coveringSurcharge || 0) +
@@ -3228,12 +3545,14 @@ const customRollSurcharge =
  const itemTotal =
   Number(item.price || 0) * quantity +
   gohanSurcharge +
+  sushiBurgerSurcharge +
   customRollSurcharge +
   getPaidSaucesTotal(item);
 
 const unitPrice =
   Number(item.price || 0) +
   Number(item.config?.gohan?.proteinSurcharge || 0) +
+  Number(item.config?.sushiBurger?.proteinSurcharge || 0) +
   Number(item.config?.customRoll?.coveringSurcharge || 0) +
   Number(item.config?.customRoll?.proteinSurcharge || 0);
 
@@ -3534,14 +3853,8 @@ handrolls.length = totalHandrolls;
 function getFreeSaucesPerUnit(item) {
   if (item.product_type === "weekly_promo") {
     const weekly = item.config?.weeklyPromo;
-
-    if (
-      weekly?.offerType === "handroll_combo" &&
-      Array.isArray(weekly.handrolls)
-    ) {
-      return weekly.handrolls.length / Math.max(1, Number(item.quantity || 1));
-    }
-
+    if (weekly?.offerType === "handroll_combo" && Array.isArray(weekly.handrolls)) return weekly.handrolls.length / Math.max(1, Number(item.quantity || 1));
+    if (weekly?.offerType === "gohan_combo" || weekly?.offerType === "sushi_burger_combo") return 2;
     return 0;
   }
 
@@ -3654,6 +3967,8 @@ async function sendOrder(fulfillment = {}) {
 
   const gohanSurcharge =
   Number(config.gohan?.proteinSurcharge || 0) * quantity;
+const sushiBurgerSurcharge =
+  Number(config.sushiBurger?.proteinSurcharge || 0) * quantity;
 
 const customRollSurcharge =
   (
@@ -3664,6 +3979,7 @@ const customRollSurcharge =
 const itemPrice =
   Number(item.price || 0) * quantity +
   gohanSurcharge +
+  sushiBurgerSurcharge +
   customRollSurcharge;
        const lines = [
       `${quantity} × ${item.name} — ${money(itemPrice)}`
@@ -3760,8 +4076,12 @@ if (weekly.offerType === "handroll_combo" && Array.isArray(weekly.handrolls)) {
   }
 }
 
-if (Number(weekly.shrimpExtra) > 0) {
-  lines.push(`Recargo por camarón: +${money(weekly.shrimpExtra)}`);
+if (Number(weekly.proteinSurcharge ?? weekly.shrimpExtra) > 0) {
+  lines.push(`Recargo por proteína: +${money(weekly.proteinSurcharge ?? weekly.shrimpExtra)}`);
+}
+
+if (weekly.day) {
+  lines.push(`Día de la promoción: ${weekly.day}`);
 }
 
 if (weekly.accompaniment) {
@@ -3809,6 +4129,13 @@ if (config.handroll) {
     lines.push(`Nori: ${handroll.nori}`);
   }
 }
+    if (config.sushiBurger) {
+      const burger = config.sushiBurger;
+      lines.push("PERSONALIZACIÓN SUSHI BURGER:");
+      lines.push(`Proteína: ${burger.protein || "Sin proteína"}${burger.proteinSurcharge > 0 ? ` (+${money(burger.proteinSurcharge)})` : ""}`);
+      lines.push(burger.creamCheese ? "Queso crema: Sí" : "Queso crema: No");
+      lines.push(burger.noVegetables ? "Vegetales: Sin vegetal" : "Vegetales: " + ((burger.vegetables || []).join(", ") || "Ninguno"));
+    }
     if (config.gohan) {
       const gohan = config.gohan;
 
@@ -4062,6 +4389,12 @@ function card(product) {
   const title = document.createElement("h3");
   title.textContent = product.name || "";
 
+  const status = document.createElement("span");
+  if (!isEnabled(product.available)) {
+    status.textContent = "AGOTADO";
+    status.style.cssText = "display:inline-block;width:max-content;margin:2px 0;padding:5px 10px;border-radius:4px;background:#6f2525;color:#fff;font-size:11px;font-weight:800;letter-spacing:1px;";
+  }
+
   const description = document.createElement("p");
   description.textContent = product.description || "";
 
@@ -4072,10 +4405,17 @@ function card(product) {
   const addButton = document.createElement("button");
   addButton.className = "product-add";
   addButton.type = "button";
-  addButton.textContent = "Agregar al pedido";
-  addButton.addEventListener("click", () => openProduct(product));
+  addButton.textContent = isEnabled(product.available) ? "Agregar al pedido" : "Agotado";
+  addButton.disabled = !isEnabled(product.available);
+  if (addButton.disabled) {
+    addButton.style.cssText = "opacity:.55;cursor:not-allowed;filter:grayscale(.45);";
+  } else {
+    addButton.addEventListener("click", () => openProduct(product));
+  }
 
-  inside.append(title, description, price, addButton);
+  inside.append(title);
+  if (!isEnabled(product.available)) inside.append(status);
+  inside.append(description, price, addButton);
   article.append(img, inside);
 
   return article;
@@ -4083,7 +4423,15 @@ function card(product) {
 
 
 function render() {
-  const visible = products.filter(product => isEnabled(product.available));
+  // Mostrar también los productos agotados, pero mantener las promociones 2x
+  // fuera del catálogo: se administran exclusivamente en Promociones semanales.
+  const weeklyPromoOnlyNames = new Set(["promo 2x mixto", "promocion 2x pollo"]);
+  const normalizeCatalogName = value => String(value || "")
+    .normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").toLowerCase().trim();
+  const visible = products.filter(product =>
+    !weeklyPromoOnlyNames.has(normalizeCatalogName(product.name)) &&
+    parseOptions(product.options).catalog_draft !== true
+  );
 
   // PRODUCTOS DESTACADOS
   const featuredGrid = $("#featuredGrid");
@@ -4092,7 +4440,7 @@ function render() {
     featuredGrid.replaceChildren();
 
     const featured = visible
-      .filter(product => isEnabled(product.featured))
+      .filter(product => isEnabled(product.available) && isEnabled(product.featured))
       .slice(0, 3);
 
     if (featured.length) {
@@ -4231,53 +4579,79 @@ const standardCategories = [
   "Salsas y extras"
 ];
 
-  const usedCategories = standardCategories.filter(item =>
-    visible.some(product => product.category === item)
-  );
-
   const otherCategories = [...new Set(visible.map(product => product.category).filter(Boolean))]
     .filter(item => !standardCategories.includes(item));
 
-  const categories = ["Todos", ...usedCategories, ...otherCategories];
-
+  // Mantener visibles las nueve categorías acordadas, aunque alguna aún esté vacía.
+  const categories = [...standardCategories, ...otherCategories];
   const categoryContainer = $("#categories");
+  const productGrid = $("#productGrid");
 
-  if (categoryContainer) {
+  if (categoryContainer && productGrid) {
     categoryContainer.replaceChildren();
+    productGrid.replaceChildren();
+
+    const allButton = document.createElement("button");
+    allButton.type = "button";
+    allButton.className = "btn btn-outline section-toggle category-toggle" + (category === "Todos" ? " active" : "");
+    allButton.textContent = category === "Todos" ? "Ocultar todos" : "Todos";
+    allButton.setAttribute("aria-expanded", String(category === "Todos"));
+    allButton.setAttribute("aria-controls", "allCategoryProducts");
+    allButton.addEventListener("click", () => {
+      category = category === "Todos" ? "" : "Todos";
+      render();
+    });
+    categoryContainer.appendChild(allButton);
+
+    const allGrid = document.createElement("div");
+    allGrid.id = "allCategoryProducts";
+    allGrid.className = "grid category-products";
+    allGrid.hidden = category !== "Todos";
+    if (category === "Todos") {
+      visible.forEach(product => allGrid.appendChild(card(product)));
+    }
+    productGrid.appendChild(allGrid);
 
     categories.forEach(item => {
       const button = document.createElement("button");
-      button.className = "chip" + (category === item ? " active" : "");
+      const isOpen = category === item;
+      const safeId = "category-" + categories.indexOf(item);
+      button.type = "button";
+      button.className = "btn btn-outline section-toggle category-toggle" + (isOpen ? " active" : "");
       button.textContent = item;
+      button.setAttribute("aria-expanded", String(isOpen));
+      button.setAttribute("aria-controls", safeId);
 
-      button.onclick = () => {
-        category = item;
+      const group = document.createElement("div");
+      group.id = safeId;
+      group.className = "grid category-products";
+      group.hidden = !isOpen;
+
+      if (isOpen) {
+        const filtered = visible.filter(product => product.category === item);
+        if (filtered.length) {
+          filtered.forEach(product => group.appendChild(card(product)));
+        } else {
+          group.textContent = "No hay productos en esta categoría.";
+        }
+      }
+
+      button.addEventListener("click", () => {
+        category = category === item ? "" : item;
         render();
-      };
+      });
 
       categoryContainer.appendChild(button);
+      productGrid.appendChild(group);
     });
-  }
 
-  const productGrid = $("#productGrid");
-
-  if (productGrid) {
-    productGrid.replaceChildren();
-
-    if (!category) {
-      productGrid.textContent =
-        "Selecciona una categoría para descubrir nuestros productos.";
-    } else {
-      const filtered = visible.filter(product =>
-        category === "Todos" || product.category === category
-      );
-
-      if (filtered.length) {
-        filtered.forEach(product => productGrid.appendChild(card(product)));
-      } else {
-        productGrid.textContent =
-          "No hay productos disponibles en esta categoría.";
-      }
+    if (!categories.length) {
+      productGrid.textContent = "Pronto agregaremos productos a nuestra carta.";
+    } else if (!category) {
+      const hint = document.createElement("p");
+      hint.className = "category-hint";
+      hint.textContent = "Selecciona una categoría para desplegar sus productos.";
+      productGrid.appendChild(hint);
     }
   }
 
@@ -4347,6 +4721,7 @@ async function initialize() {
   await loadProducts();
   updateCartCount();
   askPendingCart();
+  showManualClosedNotice();
 }
 
 initialize();
