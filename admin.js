@@ -2646,7 +2646,12 @@ $("#items").addEventListener("click", async event => {
   }
 
   if (button.dataset.del !== undefined) {
-    if (!confirm("¿Eliminar este producto?")) return;
+    const confirmed = await confirmAdminAction(
+      "¿Estás seguro de que deseas eliminar “" + product.name + "”?",
+      "Eliminar producto",
+      "Esta acción no se puede deshacer. El producto se quitará del catálogo."
+    );
+    if (!confirmed) return;
 
     button.disabled = true;
 
@@ -2669,6 +2674,126 @@ $("#items").addEventListener("click", async event => {
     }
   }
 });
+
+
+function confirmAdminAction(message, title = "Confirmar acción", description = "") {
+  return new Promise(resolve => {
+    const overlay = document.createElement("div");
+    overlay.setAttribute("role", "presentation");
+    Object.assign(overlay.style, {
+      position: "fixed", inset: "0", zIndex: "100000",
+      display: "flex", alignItems: "center", justifyContent: "center",
+      padding: "20px", background: "rgba(8,8,8,.76)",
+      backdropFilter: "blur(5px)", WebkitBackdropFilter: "blur(5px)",
+      opacity: "0", transition: "opacity .18s ease"
+    });
+
+    const dialog = document.createElement("section");
+    dialog.setAttribute("role", "alertdialog");
+    dialog.setAttribute("aria-modal", "true");
+    dialog.setAttribute("aria-labelledby", "ichibanConfirmTitle");
+    dialog.setAttribute("aria-describedby", "ichibanConfirmMessage");
+    Object.assign(dialog.style, {
+      width: "min(440px, 100%)", padding: "28px",
+      borderRadius: "20px", background: "linear-gradient(145deg,#24211f,#171615)",
+      color: "#f3eee5", border: "1px solid rgba(201,164,92,.48)",
+      boxShadow: "0 24px 80px rgba(0,0,0,.5)",
+      transform: "translateY(12px) scale(.98)",
+      transition: "transform .2s ease", fontFamily: "inherit"
+    });
+
+    const icon = document.createElement("div");
+    icon.textContent = "!";
+    Object.assign(icon.style, {
+      width: "46px", height: "46px", display: "grid",
+      placeItems: "center", borderRadius: "50%",
+      background: "rgba(185,31,43,.16)", border: "1px solid rgba(185,31,43,.55)",
+      color: "#f07878", font: "700 25px/1 system-ui", marginBottom: "18px"
+    });
+
+    const heading = document.createElement("h2");
+    heading.id = "ichibanConfirmTitle";
+    heading.textContent = title;
+    Object.assign(heading.style, {
+      margin: "0 0 10px", color: "#f3eee5",
+      fontSize: "21px", lineHeight: "1.25", fontWeight: "750"
+    });
+
+    const messageText = document.createElement("p");
+    messageText.id = "ichibanConfirmMessage";
+    messageText.textContent = message;
+    Object.assign(messageText.style, {
+      margin: "0", color: "#fff", fontSize: "15px",
+      lineHeight: "1.5", overflowWrap: "anywhere"
+    });
+
+    const detail = document.createElement("p");
+    detail.textContent = description;
+    Object.assign(detail.style, {
+      margin: "9px 0 0", color: "#b9b1a6", fontSize: "13px", lineHeight: "1.5"
+    });
+
+    const actions = document.createElement("div");
+    Object.assign(actions.style, {
+      display: "flex", justifyContent: "flex-end", gap: "10px",
+      marginTop: "26px", flexWrap: "wrap"
+    });
+
+    const cancel = document.createElement("button");
+    cancel.type = "button";
+    cancel.textContent = "Cancelar";
+    Object.assign(cancel.style, {
+      minWidth: "112px", padding: "12px 18px", borderRadius: "11px",
+      border: "1px solid #625b52", background: "#302d29",
+      color: "#f3eee5", font: "650 14px system-ui", cursor: "pointer"
+    });
+
+    const accept = document.createElement("button");
+    accept.type = "button";
+    accept.textContent = "Sí, eliminar";
+    Object.assign(accept.style, {
+      minWidth: "124px", padding: "12px 18px", borderRadius: "11px",
+      border: "1px solid #d34b52",
+      background: "linear-gradient(135deg,#c52b35,#941923)",
+      color: "#fff", font: "700 14px system-ui",
+      boxShadow: "0 5px 16px rgba(185,31,43,.25)", cursor: "pointer"
+    });
+
+    let finished = false;
+    const finish = value => {
+      if (finished) return;
+      finished = true;
+      document.removeEventListener("keydown", onKeyDown);
+      overlay.style.opacity = "0";
+      dialog.style.transform = "translateY(12px) scale(.98)";
+      setTimeout(() => overlay.remove(), 190);
+      resolve(value);
+    };
+    const onKeyDown = event => {
+      if (event.key === "Escape") finish(false);
+      if (event.key === "Enter") finish(true);
+    };
+
+    cancel.addEventListener("click", () => finish(false));
+    accept.addEventListener("click", () => finish(true));
+    overlay.addEventListener("click", event => {
+      if (event.target === overlay) finish(false);
+    });
+    document.addEventListener("keydown", onKeyDown);
+
+    actions.append(cancel, accept);
+    dialog.append(icon, heading, messageText);
+    if (description) dialog.append(detail);
+    dialog.append(actions);
+    overlay.append(dialog);
+    document.body.append(overlay);
+    requestAnimationFrame(() => {
+      overlay.style.opacity = "1";
+      dialog.style.transform = "translateY(0) scale(1)";
+      accept.focus();
+    });
+  });
+}
 
 function showAdminToast(message, type = "success") {
   let toast = document.getElementById("adminSaveToast");
