@@ -2661,8 +2661,8 @@ $("#items").addEventListener("click", async event => {
         throw new Error(await response.text());
       }
 
-      await load();
       showAdminToast("✓ Producto eliminado correctamente.");
+      await load();
 
     } catch (error) {
       alert("No se pudo eliminar: " + error.message);
