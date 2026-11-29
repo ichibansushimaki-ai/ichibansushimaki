@@ -2490,6 +2490,22 @@ async function updateProduct(product, changes) {
 
     await load();
 
+    if (changes.available !== undefined) {
+      showAdminToast(
+        changes.available
+          ? "✓ Producto activado y disponible en el menú."
+          : "✓ Producto marcado como agotado."
+      );
+    } else if (changes.featured !== undefined) {
+      showAdminToast(
+        changes.featured
+          ? "★ Producto destacado correctamente."
+          : "✓ Se quitó el destacado del producto."
+      );
+    } else {
+      showAdminToast("✓ Producto actualizado correctamente.");
+    }
+
   } catch (error) {
     alert("No se pudo actualizar el producto: " + error.message);
     buttons.forEach(button => button.disabled = false);
@@ -2646,6 +2662,7 @@ $("#items").addEventListener("click", async event => {
       }
 
       await load();
+      showAdminToast("✓ Producto eliminado correctamente.");
 
     } catch (error) {
       alert("No se pudo eliminar: " + error.message);
