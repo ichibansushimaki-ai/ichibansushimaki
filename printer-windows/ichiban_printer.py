@@ -3,7 +3,8 @@ import os
 import sqlite3
 import time
 import textwrap
-from datetime import datetime
+from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
 
 import requests
 import win32print
@@ -47,6 +48,31 @@ def remember_printed(job_id):
         )
 
 
+def chile_datetime(value):
+    if not value:
+        return "No informada"
+    try:
+        raw = str(value).strip().replace("Z", "+00:00")
+        parsed = datetime.fromisoformat(raw)
+        if parsed.tzinfo is None:
+            parsed = parsed.replace(tzinfo=timezone.utc)
+        return parsed.astimezone(ZoneInfo("America/Santiago")).strftime("%d-%m-%Y %H:%M")
+    except (ValueError, TypeError):
+        return str(value)
+
+
+def config_label(key):
+    labels = {
+        "vegetable": "Vegetal", "vegetables": "Vegetales",
+        "cheese": "Queso crema", "cheeses": "Queso crema",
+        "nori": "Alga nori", "noris": "Alga nori",
+        "protein": "Proteína", "accompaniment": "Acompañamiento",
+        "sauce": "Salsa", "soy": "Soya", "teriyaki": "Teriyaki",
+        "quantity": "Cantidad", "size": "Tamaño", "rice": "Arroz"
+    }
+    return labels.get(str(key), str(key).replace("_", " ").capitalize())
+
+
 def wrap(label, value=""):
     text = f"{label}{value}"
     return textwrap.wrap(text, width=WIDTH, break_long_words=True, break_on_hyphens=False) or [""]
@@ -79,9 +105,9 @@ def config_lines(config):
     if isinstance(weekly, dict):
         lines.append("  PROMOCION SEMANAL")
         for key, label in [
-            ("protein", "Proteina"), ("vegetables", "Vegetales"),
-            ("cheese", "Queso crema"), ("nori", "Nori"),
-            ("accompaniment", "Acompanamiento"), ("sauce", "Salsa")
+            ("protein", "Proteína"), ("vegetables", "Vegetales"),
+            ("cheese", "Queso crema"), ("nori", "Alga nori"),
+            ("accompaniment", "Acompañamiento"), ("sauce", "Salsa")
         ]:
             add("  " + label, weekly.get(key))
         for collection_key, title in [
@@ -95,7 +121,7 @@ def config_lines(config):
                     if isinstance(entry, dict):
                         for k, v in entry.items():
                             if k not in ("proteinSurcharge", "shrimpExtra"):
-                                add("    " + k, v)
+                                add("    " + config_label(k), v)
 
     for section, title in [
         ("customRoll", "ARMA TU ROLL"),
@@ -108,7 +134,7 @@ def config_lines(config):
             lines.append(f"  {title}")
             for key, value in obj.items():
                 if key not in ("proteinSurcharge", "coveringSurcharge"):
-                    add("  " + key, value)
+                    add("  " + config_label(key), value)
 
     for key, label in [
         ("vegetables", "Vegetales por roll"),
@@ -133,7 +159,7 @@ def build_ticket(order):
         "COMANDA DE PEDIDO",
         "=" * WIDTH,
         f"PEDIDO: {str(order.get('id', ''))[:8].upper()}",
-        f"FECHA UTC: {order.get('created_at', '')}",
+        f"FECHA CHILE: {chile_datetime(order.get('created_at'))}",
         "=" * WIDTH,
         "MODALIDAD: " + ("DELIVERY" if order.get("fulfillment_method") == "delivery" else "RETIRO EN LOCAL"),
     ]
