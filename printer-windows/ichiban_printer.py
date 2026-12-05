@@ -189,6 +189,14 @@ def build_ticket(order):
                 lines.extend(wrap("  Salsa adicional: ", f"{sauce.get('name', 'Salsa')} x{sauce.get('quantity', 1)}"))
         lines.append("-" * WIDTH)
 
+    requested_chopsticks = 0
+    if items and isinstance(items[0].get("config"), dict):
+        requested_chopsticks = int(items[0]["config"].get("requestedChopsticks") or 0)
+    if requested_chopsticks > 0:
+        lines.append(f"PALITOS: {requested_chopsticks} {'PAR' if requested_chopsticks == 1 else 'PARES'}")
+    else:
+        lines.append("PALITOS: NO SOLICITADOS")
+
     lines.extend([
         f"SUBTOTAL: {money(order.get('subtotal'))}",
     ])
