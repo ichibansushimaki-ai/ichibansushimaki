@@ -15,7 +15,7 @@ PRINTER_NAME = os.environ.get("ICHIBAN_PRINTER_NAME", "POS 58")
 POLL_SECONDS = 5
 STATE_DB = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ichiban_print_state.sqlite3")
 WIDTH = 32
-PRINTER_SCRIPT_VERSION = "2.1-PALITOS-ES"
+PRINTER_SCRIPT_VERSION = "2.2-SALSAS-ORDENADAS"
 
 if not PRINT_TOKEN:
     raise SystemExit("Falta configurar la variable ICHIBAN_PRINT_TOKEN.")
@@ -167,7 +167,15 @@ def config_lines(config):
                     lines.extend(wrap(f"    {label}: ", value))
 
     if config.get("soy") is not None or config.get("teriyaki") is not None:
-        lines.append(f"  SALSAS DE CORTESIA: Soya {config.get('soy', 0)} / Teriyaki {config.get('teriyaki', 0)}")
+        soy_count = int(config.get("soy") or 0)
+        teriyaki_count = int(config.get("teriyaki") or 0)
+        total_sauces = soy_count + teriyaki_count
+        lines.extend([
+            "  SALSAS DE CORTESIA",
+            f"  Total incluidas: {total_sauces}",
+            f"  - Soya: {soy_count}",
+            f"  - Teriyaki: {teriyaki_count}"
+        ])
 
     if config.get("note"):
         lines.extend(wrap("  Observacion: ", config["note"]))
