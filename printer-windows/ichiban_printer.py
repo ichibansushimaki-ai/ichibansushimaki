@@ -136,15 +136,34 @@ def config_lines(config):
                 if key not in ("proteinSurcharge", "coveringSurcharge"):
                     add("  " + config_label(key), value)
 
-    for key, label in [
-        ("vegetables", "Vegetales por roll"),
-        ("cheeses", "Queso crema por roll"),
-        ("noris", "Nori por roll")
-    ]:
-        add("  " + label, config.get(key))
+    # En promociones, las opciones vienen en listas paralelas: una posición por roll.
+    per_roll = [
+        ("vegetables", "Vegetal"),
+        ("cheeses", "Queso crema"),
+        ("noris", "Nori")
+    ]
+    arrays = {
+        key: config.get(key) if isinstance(config.get(key), list) else []
+        for key, _label in per_roll
+    }
+    roll_count = max((len(values) for values in arrays.values()), default=0)
+
+    if roll_count:
+        lines.append("  DETALLE POR ROLL")
+        for index in range(roll_count):
+            lines.append(f"  ROLL {index + 1}")
+            for key, label in per_roll:
+                values = arrays[key]
+                if index < len(values) and values[index] not in (None, ""):
+                    value = str(values[index])
+                    if key == "cheeses":
+                        value = "Sí" if "con queso" in value.lower() else "No"
+                    elif key == "noris":
+                        value = "Sí" if "con nori" in value.lower() else "No"
+                    lines.extend(wrap(f"    {label}: ", value))
 
     if config.get("soy") is not None or config.get("teriyaki") is not None:
-        lines.append(f"  Salsas cortesia: soya {config.get('soy', 0)} / teriyaki {config.get('teriyaki', 0)}")
+        lines.append(f"  SALSAS DE CORTESIA: Soya {config.get('soy', 0)} / Teriyaki {config.get('teriyaki', 0)}")
 
     if config.get("note"):
         lines.extend(wrap("  Observacion: ", config["note"]))
@@ -175,9 +194,20 @@ def build_ticket(order):
         "transfer": "Transferencia"
     }.get(order.get("payment_method"), order.get("payment_method", "No informado"))
     lines.extend(wrap("Pago: ", payment))
-    lines.extend(["=" * WIDTH, "PRODUCTOS"])
 
     items = order.get("items") or []
+    requested_chopsticks = 0
+    if items:
+        for item in items:
+            config = item.get("config") or {}
+            if isinstance(config, dict) and config.get("requestedChopsticks") is not None:
+                requested_chopsticks = int(config.get("requestedChopsticks") or 0)
+                break
+
+    lines.append("=" * WIDTH)
+    lines.append(f"PALITOS CHINOS: {requested_chopsticks} {'PAR' if requested_chopsticks == 1 else 'PARES'}" if requested_chopsticks > 0 else "PALITOS CHINOS: NO SOLICITADOS")
+    lines.extend(["=" * WIDTH, "PRODUCTOS"])
+
     for item in items:
         quantity = int(item.get("quantity") or 1)
         name = str(item.get("name") or "Producto")
@@ -188,14 +218,6 @@ def build_ticket(order):
             if isinstance(sauce, dict):
                 lines.extend(wrap("  Salsa adicional: ", f"{sauce.get('name', 'Salsa')} x{sauce.get('quantity', 1)}"))
         lines.append("-" * WIDTH)
-
-    requested_chopsticks = 0
-    if items and isinstance(items[0].get("config"), dict):
-        requested_chopsticks = int(items[0]["config"].get("requestedChopsticks") or 0)
-    if requested_chopsticks > 0:
-        lines.append(f"PALITOS: {requested_chopsticks} {'PAR' if requested_chopsticks == 1 else 'PARES'}")
-    else:
-        lines.append("PALITOS: NO SOLICITADOS")
 
     lines.extend([
         f"SUBTOTAL: {money(order.get('subtotal'))}",
