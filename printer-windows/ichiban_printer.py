@@ -1,0 +1,259 @@
+import json
+import os
+import sqlite3
+import time
+import textwrap
+from datetime import datetime
+
+import requests
+import win32print
+
+API_BASE = os.environ.get("ICHIBAN_API_BASE", "https://ichibansushimaki.com").rstrip("/")
+PRINT_TOKEN = os.environ.get("ICHIBAN_PRINT_TOKEN", "")
+PRINTER_NAME = os.environ.get("ICHIBAN_PRINTER_NAME", "POS 58")
+POLL_SECONDS = 5
+STATE_DB = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ichiban_print_state.sqlite3")
+WIDTH = 32
+
+if not PRINT_TOKEN:
+    raise SystemExit("Falta configurar la variable ICHIBAN_PRINT_TOKEN.")
+
+session = requests.Session()
+session.headers.update({"Authorization": f"Bearer {PRINT_TOKEN}", "Content-Type": "application/json"})
+
+
+def init_state():
+    with sqlite3.connect(STATE_DB) as db:
+        db.execute("""
+            CREATE TABLE IF NOT EXISTS printed_jobs (
+                job_id TEXT PRIMARY KEY,
+                printed_at TEXT NOT NULL
+            )
+        """)
+
+
+def was_printed(job_id):
+    with sqlite3.connect(STATE_DB) as db:
+        return db.execute(
+            "SELECT 1 FROM printed_jobs WHERE job_id = ?", (job_id,)
+        ).fetchone() is not None
+
+
+def remember_printed(job_id):
+    with sqlite3.connect(STATE_DB) as db:
+        db.execute(
+            "INSERT OR IGNORE INTO printed_jobs(job_id, printed_at) VALUES (?, ?)",
+            (job_id, datetime.now().isoformat(timespec="seconds"))
+        )
+
+
+def wrap(label, value=""):
+    text = f"{label}{value}"
+    return textwrap.wrap(text, width=WIDTH, break_long_words=True, break_on_hyphens=False) or [""]
+
+
+def money(value):
+    try:
+        return "$" + format(int(value or 0), ",").replace(",", ".")
+    except (ValueError, TypeError):
+        return "$0"
+
+
+def config_lines(config):
+    if not isinstance(config, dict):
+        return []
+    lines = []
+
+    def add(label, value):
+        if value is None or value == "" or value == []:
+            return
+        if isinstance(value, bool):
+            value = "Sí" if value else "No"
+        elif isinstance(value, list):
+            value = ", ".join(str(x) for x in value)
+        elif isinstance(value, dict):
+            return
+        lines.extend(wrap(f"{label}: ", str(value)))
+
+    weekly = config.get("weeklyPromo")
+    if isinstance(weekly, dict):
+        lines.append("  PROMOCION SEMANAL")
+        for key, label in [
+            ("protein", "Proteina"), ("vegetables", "Vegetales"),
+            ("cheese", "Queso crema"), ("nori", "Nori"),
+            ("accompaniment", "Acompanamiento"), ("sauce", "Salsa")
+        ]:
+            add("  " + label, weekly.get(key))
+        for collection_key, title in [
+            ("simpleOffers", "Unidades"), ("handrolls", "Handrolls"),
+            ("gohans", "Gohans"), ("customCombo", "Productos combo")
+        ]:
+            collection = weekly.get(collection_key)
+            if isinstance(collection, list):
+                for index, entry in enumerate(collection, 1):
+                    lines.append(f"  {title} {index}:")
+                    if isinstance(entry, dict):
+                        for k, v in entry.items():
+                            if k not in ("proteinSurcharge", "shrimpExtra"):
+                                add("    " + k, v)
+
+    for section, title in [
+        ("customRoll", "ARMA TU ROLL"),
+        ("handroll", "HANDROLL"),
+        ("sushiBurger", "SUSHI BURGER"),
+        ("gohan", "GOHAN")
+    ]:
+        obj = config.get(section)
+        if isinstance(obj, dict):
+            lines.append(f"  {title}")
+            for key, value in obj.items():
+                if key not in ("proteinSurcharge", "coveringSurcharge"):
+                    add("  " + key, value)
+
+    for key, label in [
+        ("vegetables", "Vegetales por roll"),
+        ("cheeses", "Queso crema por roll"),
+        ("noris", "Nori por roll")
+    ]:
+        add("  " + label, config.get(key))
+
+    if config.get("soy") is not None or config.get("teriyaki") is not None:
+        lines.append(f"  Salsas cortesia: soya {config.get('soy', 0)} / teriyaki {config.get('teriyaki', 0)}")
+
+    if config.get("note"):
+        lines.extend(wrap("  Observacion: ", config["note"]))
+
+    for sauce in config.get("paidSauces", []) or []:
+        if isinstance(sauce, dict):
+            lines.extend(wrap("  Salsa extra: ", f"{sauce.get('name', 'Salsa')} x{sauce.get('quantity', 1)}"))
+
+    return lines
+
+
+def build_ticket(order):
+    lines = [
+        "ICHIBAN SUSHI MAKI",
+        "COMANDA DE PEDIDO",
+        "=" * WIDTH,
+        f"PEDIDO: {str(order.get('id', ''))[:8].upper()}",
+        f"FECHA UTC: {order.get('created_at', '')}",
+        "=" * WIDTH,
+        "MODALIDAD: " + ("DELIVERY" if order.get("fulfillment_method") == "delivery" else "RETIRO EN LOCAL"),
+    ]
+
+    if order.get("address"):
+        lines.extend(wrap("Direccion: ", order["address"]))
+    if order.get("reference"):
+        lines.extend(wrap("Referencia: ", order["reference"]))
+
+    payment = {
+        "debit_credit": "Debito / credito",
+        "cash": "Efectivo",
+        "transfer": "Transferencia"
+    }.get(order.get("payment_method"), order.get("payment_method", "No informado"))
+    lines.extend(wrap("Pago: ", payment))
+    lines.extend(["=" * WIDTH, "PRODUCTOS"])
+
+    items = order.get("items") or []
+    for item in items:
+        quantity = int(item.get("quantity") or 1)
+        name = str(item.get("name") or "Producto")
+        lines.extend(wrap(f"{quantity} x ", name))
+        lines.extend(wrap("  Importe: ", money(item.get("line_total"))))
+        lines.extend(config_lines(item.get("config") or {}))
+        for sauce in item.get("paid_sauces") or []:
+            if isinstance(sauce, dict):
+                lines.extend(wrap("  Salsa adicional: ", f"{sauce.get('name', 'Salsa')} x{sauce.get('quantity', 1)}"))
+        lines.append("-" * WIDTH)
+
+    lines.extend([
+        f"SUBTOTAL: {money(order.get('subtotal'))}",
+    ])
+    if order.get("delivery_fee") is not None:
+        lines.append(f"DELIVERY: {money(order.get('delivery_fee'))}")
+    if order.get("total") is not None:
+        lines.append(f"TOTAL: {money(order.get('total'))}")
+    elif order.get("fulfillment_method") == "delivery":
+        lines.append("TOTAL: PENDIENTE CONFIRMAR")
+    else:
+        lines.append(f"TOTAL: {money(order.get('subtotal'))}")
+
+    lines.extend(["=" * WIDTH, "Preparar pedido", "", ""])
+    return "\n".join(lines)
+
+
+def raw_print(text):
+    handle = win32print.OpenPrinter(PRINTER_NAME)
+    try:
+        job = win32print.StartDocPrinter(handle, 1, ("Comanda Ichiban", None, "RAW"))
+        try:
+            win32print.StartPagePrinter(handle)
+            payload = b"\x1b@" + b"\x1bt\x13"
+            payload += text.encode("cp858", errors="replace")
+            payload += b"\n\n\n\x1dV\x00"
+            win32print.WritePrinter(handle, payload)
+            win32print.EndPagePrinter(handle)
+        finally:
+            win32print.EndDocPrinter(handle)
+    finally:
+        win32print.ClosePrinter(handle)
+
+
+def acknowledge(job_id, result, error=None):
+    response = session.post(
+        f"{API_BASE}/api/print/ack",
+        json={"id": job_id, "result": result, "error": error},
+        timeout=20
+    )
+    response.raise_for_status()
+    return response.json()
+
+
+def process_one():
+    response = session.get(f"{API_BASE}/api/print/next", timeout=20)
+    response.raise_for_status()
+    payload = response.json()
+    job = payload.get("job")
+    if not job:
+        return False
+
+    job_id = job["id"]
+    order = job["order"]
+
+    # Si la impresion ya se completo pero se perdio la confirmacion de red,
+    # confirmamos al servidor sin volver a imprimir.
+    if was_printed(job_id):
+        acknowledge(job_id, "printed")
+        print(f"Comanda {job_id}: ya impresa; confirmacion reenviada.")
+        return True
+
+    try:
+        raw_print(build_ticket(order))
+        remember_printed(job_id)
+        acknowledge(job_id, "printed")
+        print(f"Comanda {str(order.get('id', ''))[:8]} impresa.")
+    except Exception as exc:
+        try:
+            acknowledge(job_id, "retry", str(exc))
+        except Exception as ack_exc:
+            print(f"No se pudo confirmar el error: {ack_exc}")
+        print(f"Error al imprimir {job_id}: {exc}")
+    return True
+
+
+def main():
+    init_state()
+    print(f"Receptor Ichiban activo. Impresora: {PRINTER_NAME}")
+    print(f"Servidor: {API_BASE}")
+    while True:
+        try:
+            process_one()
+        except requests.RequestException as exc:
+            print(f"Problema de conexion: {exc}")
+        except Exception as exc:
+            print(f"Error del receptor: {exc}")
+        time.sleep(POLL_SECONDS)
+
+
+if __name__ == "__main__":
+    main()
