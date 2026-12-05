@@ -123,9 +123,6 @@ def config_lines(config):
     if config.get("note"):
         lines.extend(wrap("  Observacion: ", config["note"]))
 
-    for sauce in config.get("paidSauces", []) or []:
-        if isinstance(sauce, dict):
-            lines.extend(wrap("  Salsa extra: ", f"{sauce.get('name', 'Salsa')} x{sauce.get('quantity', 1)}"))
 
     return lines
 
