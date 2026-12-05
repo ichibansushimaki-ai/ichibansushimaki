@@ -15,6 +15,7 @@ PRINTER_NAME = os.environ.get("ICHIBAN_PRINTER_NAME", "POS 58")
 POLL_SECONDS = 5
 STATE_DB = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ichiban_print_state.sqlite3")
 WIDTH = 32
+PRINTER_SCRIPT_VERSION = "2.1-PALITOS-ES"
 
 if not PRINT_TOKEN:
     raise SystemExit("Falta configurar la variable ICHIBAN_PRINT_TOKEN.")
@@ -65,10 +66,13 @@ def config_label(key):
     labels = {
         "vegetable": "Vegetal", "vegetables": "Vegetales",
         "cheese": "Queso crema", "cheeses": "Queso crema",
+        "creamCheese": "Queso crema", "cream_cheese": "Queso crema",
         "nori": "Alga nori", "noris": "Alga nori",
         "protein": "Proteína", "accompaniment": "Acompañamiento",
         "sauce": "Salsa", "soy": "Soya", "teriyaki": "Teriyaki",
-        "quantity": "Cantidad", "size": "Tamaño", "rice": "Arroz"
+        "quantity": "Cantidad", "size": "Tamaño", "rice": "Arroz",
+        "covering": "Cobertura", "noVegetables": "Sin vegetales",
+        "no_vegetables": "Sin vegetales"
     }
     return labels.get(str(key), str(key).replace("_", " ").capitalize())
 
@@ -205,7 +209,8 @@ def build_ticket(order):
                 break
 
     lines.append("=" * WIDTH)
-    lines.append(f"PALITOS CHINOS: {requested_chopsticks} {'PAR' if requested_chopsticks == 1 else 'PARES'}" if requested_chopsticks > 0 else "PALITOS CHINOS: NO SOLICITADOS")
+    lines.append("*** PALITOS CHINOS ***")
+    lines.append(f"CANTIDAD: {requested_chopsticks} {'PAR' if requested_chopsticks == 1 else 'PARES'}" if requested_chopsticks > 0 else "CANTIDAD: NO SOLICITADOS")
     lines.extend(["=" * WIDTH, "PRODUCTOS"])
 
     for item in items:
@@ -297,6 +302,8 @@ def process_one():
 def main():
     init_state()
     print(f"Receptor Ichiban activo. Impresora: {PRINTER_NAME}")
+    print(f"Versión del archivo: {PRINTER_SCRIPT_VERSION}")
+    print(f"Archivo ejecutado: {os.path.abspath(__file__)}")
     print(f"Servidor: {API_BASE}")
     while True:
         try:
