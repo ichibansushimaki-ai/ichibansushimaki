@@ -1,4 +1,4 @@
 @echo off
 cd /d "%~dp0"
-python ichiban_printer.py
+py ichiban_printer.py
 pause
