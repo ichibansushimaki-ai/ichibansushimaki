@@ -506,6 +506,17 @@ const lineTotal = productTotal + proteinTotal + paidSaucesTotal;
       });
     }
 
+    const requestedChopsticks = Number(body.chopsticks ?? 0);
+    if (!Number.isSafeInteger(requestedChopsticks) || requestedChopsticks < 0 || requestedChopsticks > 6) {
+      return jsonError("La cantidad de palitos solicitada no es válida.");
+    }
+    if (validatedItems.length) {
+      validatedItems[0].config = {
+        ...validatedItems[0].config,
+        requestedChopsticks
+      };
+    }
+
     await env.DB.prepare(`
       CREATE TABLE IF NOT EXISTS print_jobs (
         id TEXT PRIMARY KEY,
