@@ -4270,6 +4270,7 @@ if (config.cheeses?.length || config.noris?.length) {
         address: fulfillment.address || null,
         reference: fulfillment.reference || null,
         subtotal,
+        chopsticks: calculateChopsticks(),
        items: cart.map(item => ({
           id: item.id,
           name: item.name,
