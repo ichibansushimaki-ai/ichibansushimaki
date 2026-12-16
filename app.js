@@ -215,6 +215,8 @@ function updateBrand(data) {
 
   // La mascota usa el mismo logo cargado desde el panel; no interviene en pedidos.
   const heroMascot = document.querySelector("#heroMascot");
+  const heroSection = document.querySelector(".hero");
+  if (heroSection) heroSection.classList.toggle("has-mascot", Boolean(data.logo));
   if (heroMascot) {
     if (data.logo) {
       heroMascot.src = data.logo;
