@@ -37,11 +37,19 @@ export async function onRequestGet({ request, env }) {
         SELECT id
         FROM print_jobs
         WHERE (
-          status = 'pending'
-          AND next_attempt_at <= datetime('now')
-        ) OR (
-          status = 'processing'
-          AND lease_until < datetime('now')
+          (
+            status = 'pending'
+            AND next_attempt_at <= datetime('now')
+          ) OR (
+            status = 'processing'
+            AND lease_until < datetime('now')
+          )
+        )
+        AND EXISTS (
+          SELECT 1
+          FROM orders
+          WHERE orders.id = print_jobs.order_id
+            AND orders.status = 'confirmado'
         )
         ORDER BY created_at ASC
         LIMIT 1
