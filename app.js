@@ -4325,8 +4325,16 @@ if (config.cheeses?.length || config.noris?.length) {
     // Abrir WhatsApp en la misma pestaña evita dejar una pestaña about:blank
     // seleccionada al volver desde la aplicación en iPhone/Chrome.
     // El carrito ya está guardado en localStorage y se conserva al regresar.
+    const outgoingMessage = [
+      message,
+      "",
+      "🔒 CONFIRMACIÓN INTERNA DE ICHIBAN:",
+      "Cuando recibas este pedido, abre este enlace privado para revisar y confirmar la impresión de cocina:",
+      result.confirmation_url
+    ].join("\n");
+
     window.location.href =
-      `https://wa.me/${phone}?text=${encodeURIComponent(message)}`;
+      `https://wa.me/${phone}?text=${encodeURIComponent(outgoingMessage)}`;
 
   } catch (error) {
     alert(
