@@ -114,7 +114,7 @@ export async function onRequestPost({ request, env }) {
     if (!/^[a-f0-9]{64}$/i.test(token)) {
       return error("El enlace de confirmación no es válido.", 400);
     }
-    if (!env.ADMIN_TOKEN || !safeEqual(pin, env.ADMIN_TOKEN)) {
+    if (!env.ADMIN_PASSWORD || !safeEqual(pin, env.ADMIN_PASSWORD)) {
       return error("Clave de administración incorrecta.", 401);
     }
 
