@@ -2042,3 +2042,181 @@ body {
     width: min(100%, 250px);
   }
 }
+
+
+/* =====================================
+   FONDO FLORAL ICHIBAN — identidad manga
+   Solo presentación visual; no modifica funciones.
+===================================== */
+:root {
+  --ichiban-pink: #ff1493;
+  --ichiban-yellow: #f5d600;
+  --ichiban-ink: #080808;
+}
+
+/* Ondas japonesas y destellos florales en las secciones oscuras */
+.section.dark,
+.section.weekly-promos {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background-color: #080808;
+  background-image:
+    radial-gradient(circle at 3% 18%, #ff149922 0 3px, transparent 4px),
+    radial-gradient(circle at 97% 78%, #ff149922 0 4px, transparent 5px),
+    radial-gradient(ellipse at 0% 0%, #ff14991c 0%, transparent 25%),
+    radial-gradient(ellipse at 100% 100%, #ff14991a 0%, transparent 28%),
+    repeating-radial-gradient(ellipse at 50% 100%, #ffffff0b 0 2px, transparent 2px 23px),
+    linear-gradient(135deg, #080808, #151015 55%, #080808);
+  border-top: 1px solid #ff149955;
+  border-bottom: 1px solid #f5d60066;
+}
+
+/* Flores estilizadas en las esquinas: decorativas y sin tapar el contenido */
+.section.dark::before,
+.section.weekly-promos::before,
+.section.dark::after,
+.section.weekly-promos::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  width: 150px;
+  height: 150px;
+  pointer-events: none;
+  opacity: .42;
+  background:
+    radial-gradient(ellipse at 50% 13%, #ff1493 0 10%, transparent 11%),
+    radial-gradient(ellipse at 87% 38%, #ff1493 0 10%, transparent 11%),
+    radial-gradient(ellipse at 73% 82%, #ff1493 0 10%, transparent 11%),
+    radial-gradient(ellipse at 27% 82%, #ff1493 0 10%, transparent 11%),
+    radial-gradient(ellipse at 13% 38%, #ff1493 0 10%, transparent 11%),
+    radial-gradient(circle at 50% 50%, #f5d600 0 8%, transparent 9%);
+  filter: drop-shadow(0 0 9px #ff149955);
+}
+.section.dark::before,
+.section.weekly-promos::before { top: 8px; right: 8px; }
+.section.dark::after,
+.section.weekly-promos::after { bottom: 8px; left: 8px; transform: rotate(22deg); }
+
+/* Los encabezados resaltan sobre el fondo oscuro */
+.section.dark .section-head h2,
+.section.weekly-promos .section-head h2 {
+  text-shadow: 2px 2px 0 #ff149944, 3px 3px 0 #000;
+}
+.section.dark .eyebrow,
+.section.weekly-promos .eyebrow { color: #f5d600; }
+
+/* Sello amarillo tipo brochazo de la imagen de referencia */
+.callout {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  margin: 0;
+  padding: 58px 9vw;
+  color: #080808;
+  background: #080808;
+  border-top: 3px solid #ff1493;
+  border-bottom: 3px solid #f5d600;
+}
+.callout::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  left: 5%;
+  top: 13%;
+  width: 58%;
+  height: 74%;
+  background: #f5d600;
+  clip-path: polygon(2% 12%, 13% 8%, 19% 0, 32% 7%, 43% 2%, 54% 8%, 70% 3%, 83% 10%, 100% 5%, 96% 25%, 100% 39%, 95% 53%, 100% 68%, 92% 78%, 97% 94%, 78% 90%, 64% 100%, 50% 92%, 34% 99%, 20% 91%, 4% 96%, 7% 77%, 0 64%, 6% 48%, 0 31%);
+  filter: drop-shadow(7px 7px 0 #ff1493);
+}
+.callout::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  left: 7%;
+  bottom: 9%;
+  width: 56%;
+  height: 7px;
+  background: #ff1493;
+  transform: rotate(-3deg);
+  box-shadow: 15px 7px 0 -2px #ff1493;
+}
+.callout > div { max-width: 62%; }
+.callout .eyebrow {
+  color: #080808;
+  font-weight: 900;
+  letter-spacing: 2px;
+}
+.callout h2 {
+  color: #080808;
+  text-shadow: none;
+  font-family: var(--font-display);
+  font-style: italic;
+  font-weight: 900;
+  line-height: 1.08;
+}
+.callout .btn-red {
+  background: #ff1493;
+  border-color: #ff1493;
+  color: #fff;
+  box-shadow: 0 0 0 3px #ff149933, 0 8px 22px #0008;
+}
+.callout .btn-red:hover {
+  background: #f5d600;
+  border-color: #f5d600;
+  color: #080808;
+}
+.footer-ichiban {
+  background:
+    radial-gradient(ellipse at 0% 0%, #ff14991b, transparent 30%),
+    radial-gradient(ellipse at 100% 100%, #ff14991b, transparent 28%),
+    repeating-radial-gradient(ellipse at 50% 100%, #ffffff0a 0 2px, transparent 2px 23px),
+    #050505;
+  border-top: 3px solid #ff1493;
+}
+.footer-column h3,
+.footer-brand .mark,
+.footer-map { color: #f5d600; }
+.footer-instagram {
+  background: #ff1493;
+  border-color: #ff1493;
+}
+.footer-instagram:hover {
+  background: #f5d600;
+  border-color: #f5d600;
+  color: #080808;
+}
+
+@media (max-width: 760px) {
+  .section.dark::before,
+  .section.weekly-promos::before,
+  .section.dark::after,
+  .section.weekly-promos::after {
+    width: 88px;
+    height: 88px;
+    opacity: .28;
+  }
+  .callout {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 22px;
+    padding: 42px 22px;
+    text-align: center;
+  }
+  .callout::before {
+    left: 3%;
+    top: 8%;
+    width: 94%;
+    height: 58%;
+  }
+  .callout::after {
+    left: 12%;
+    bottom: 34%;
+    width: 76%;
+  }
+  .callout > div { max-width: 100%; }
+  .callout h2 { font-size: clamp(27px, 7vw, 36px); }
+  .callout .btn { margin-top: 0; }
+}
