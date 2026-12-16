@@ -1934,3 +1934,12 @@ body {
     grid-template-columns: 1fr;
   }
 }
+
+
+/* DESTACADOS: mantener el bloque cerrado hasta que el cliente lo solicite. */
+#toggleFeatured {
+  display: inline-flex !important;
+}
+#featuredGrid[hidden] {
+  display: none !important;
+}
