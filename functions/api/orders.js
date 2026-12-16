@@ -517,23 +517,9 @@ const lineTotal = productTotal + proteinTotal + paidSaucesTotal;
       };
     }
 
-    await env.DB.prepare(`
-      CREATE TABLE IF NOT EXISTS order_confirmations (
-        order_id TEXT PRIMARY KEY,
-        token_hash TEXT NOT NULL UNIQUE,
-        expires_at TEXT NOT NULL,
-        confirmed_at TEXT
-      )
-    `).run();
-
     const id = crypto.randomUUID();
-    const tokenBytes = new Uint8Array(32);
-    crypto.getRandomValues(tokenBytes);
-    const confirmationToken = Array.from(tokenBytes, byte => byte.toString(16).padStart(2, "0")).join("");
-    const tokenDigest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(confirmationToken));
-    const tokenHash = Array.from(new Uint8Array(tokenDigest), byte => byte.toString(16).padStart(2, "0")).join("");
 
-    const orderInsert = env.DB.prepare(`
+    await env.DB.prepare(`
       INSERT INTO orders (
         id, fulfillment_method, payment_method, address, reference,
         items_json, subtotal, status
@@ -547,20 +533,12 @@ const lineTotal = productTotal + proteinTotal + paidSaucesTotal;
       reference,
       JSON.stringify(validatedItems),
       subtotal
-    );
-    const confirmationInsert = env.DB.prepare(`
-      INSERT INTO order_confirmations (order_id, token_hash, expires_at)
-      VALUES (?, ?, datetime('now', '+24 hours'))
-    `).bind(id, tokenHash);
-
-    await env.DB.batch([orderInsert, confirmationInsert]);
-    const confirmationUrl = new URL(`/confirmar-pedido.html?token=${confirmationToken}`, request.url).toString();
+    ).run();
 
     return Response.json({
       success: true,
       id,
       subtotal,
-      confirmation_url: confirmationUrl,
       message: "Pedido registrado. Pendiente de confirmación de la tienda."
     });
 
