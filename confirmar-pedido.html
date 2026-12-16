@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Confirmar pedido · Ichiban Sushi Maki</title>
+<style>
+:root{color-scheme:dark;--yellow:#f5d600;--pink:#ff1493;--bg:#080808;--card:#151515;--muted:#aaa}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;padding:24px 14px;display:flex;align-items:center;justify-content:center;background:radial-gradient(ellipse at top,#292018 0,#080808 58%);font-family:Arial,sans-serif;color:#fff}
+main{width:min(100%,520px);padding:26px;background:var(--card);border:1px solid #6e5d00;border-radius:18px;box-shadow:0 18px 55px #0009}
+.brand{text-align:center;color:var(--yellow);font-weight:900;letter-spacing:2px;font-size:13px}
+h1{text-align:center;font-size:26px;margin:12px 0 6px}
+.intro{text-align:center;color:var(--muted);line-height:1.5;margin:0 0 22px}
+#status{padding:12px;border-radius:10px;background:#242424;color:#eee;line-height:1.45;margin:14px 0}
+#items{padding:0;margin:0;list-style:none}
+#items li{display:flex;justify-content:space-between;gap:12px;padding:11px 0;border-bottom:1px solid #333}
+#items li span:last-child{font-weight:700;white-space:nowrap}
+.meta{color:#bbb;font-size:14px;line-height:1.6;margin:16px 0}
+.total{display:flex;justify-content:space-between;align-items:center;margin:18px 0;padding:14px 0;border-top:1px solid #514700;border-bottom:1px solid #514700;font-weight:800}
+.total strong{color:var(--yellow);font-size:22px}
+label{display:block;font-weight:700;margin:18px 0 8px}
+input{width:100%;padding:14px;border:1px solid #5d5d5d;border-radius:9px;background:#090909;color:white;font-size:17px}
+button{width:100%;padding:15px;margin-top:14px;border:0;border-radius:999px;background:var(--pink);color:#fff;font-size:16px;font-weight:800;cursor:pointer}
+button:disabled{opacity:.55;cursor:wait}
+.small{font-size:12px;color:#999;text-align:center;line-height:1.5;margin-top:16px}
+.hidden{display:none!important}
+.success{color:#b8f0c2!important;background:#12331d!important}
+.error{color:#ffd1d1!important;background:#431c1c!important}
+</style>
+</head>
+<body>
+<main>
+  <div class="brand">ICHIBAN SUSHI MAKI</div>
+  <h1>Confirmar pedido</h1>
+  <p class="intro">Revisa la comanda recibida por WhatsApp. Solo al confirmar se enviará a la impresora de cocina.</p>
+  <div id="status">Cargando pedido…</div>
+  <section id="order" class="hidden">
+    <ul id="items"></ul>
+    <div class="meta" id="meta"></div>
+    <div class="total"><span>Subtotal del pedido</span><strong id="total"></strong></div>
+    <form id="confirmForm">
+      <label for="pin">Clave de administración</label>
+      <input id="pin" type="password" autocomplete="current-password" required placeholder="Ingresa la misma clave del panel">
+      <button id="confirmButton" type="submit">CONFIRMAR E IMPRIMIR COMANDA</button>
+    </form>
+    <p class="small">La clave no se guarda en esta página. El enlace vence en 24 horas y solo permite una confirmación.</p>
+  </section>
+</main>
+<script>
+const token = new URLSearchParams(location.search).get("token") || "";
+const statusBox = document.getElementById("status");
+const orderBox = document.getElementById("order");
+const money = value => "$" + Number(value || 0).toLocaleString("es-CL");
+function showStatus(message, type="") {
+  statusBox.textContent = message;
+  statusBox.className = type;
+}
+async function loadOrder() {
+  if (!/^[a-f0-9]{64}$/i.test(token)) {
+    showStatus("El enlace no es válido.", "error");
+    return;
+  }
+  try {
+    const response = await fetch("/api/orders/confirm?token=" + encodeURIComponent(token), {cache:"no-store"});
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || "No se pudo cargar el pedido.");
+    if (data.already_confirmed) {
+      showStatus("Este pedido ya fue confirmado. No necesitas hacer nada más.", "success");
+      return;
+    }
+    const order = data.order;
+    const list = document.getElementById("items");
+    (order.items || []).forEach(item => {
+      const li = document.createElement("li");
+      const name = document.createElement("span");
+      const price = document.createElement("span");
+      name.textContent = (Number(item.quantity || 1)) + " × " + (item.name || "Producto");
+      price.textContent = money(item.line_total || (Number(item.unit_price || 0) * Number(item.quantity || 1)));
+      li.append(name, price);
+      list.appendChild(li);
+    });
+    const method = order.fulfillment_method === "delivery" ? "Delivery" : "Retiro en local";
+    const payment = ({debit_credit:"Tarjeta de débito / crédito",cash:"Efectivo",transfer:"Transferencia"})[order.payment_method] || order.payment_method;
+    document.getElementById("meta").textContent =
+      method + " · " + payment +
+      (order.address ? "\nDirección: " + order.address : "") +
+      (order.reference ? "\nReferencia: " + order.reference : "");
+    document.getElementById("meta").style.whiteSpace = "pre-line";
+    document.getElementById("total").textContent = money(order.subtotal);
+    orderBox.classList.remove("hidden");
+    showStatus("Pedido recibido. Revisa los productos y confirma solo si el mensaje de WhatsApp corresponde a este pedido.");
+  } catch (error) {
+    showStatus(error.message, "error");
+  }
+}
+document.getElementById("confirmForm").addEventListener("submit", async event => {
+  event.preventDefault();
+  const button = document.getElementById("confirmButton");
+  button.disabled = true;
+  button.textContent = "CONFIRMANDO…";
+  try {
+    const response = await fetch("/api/orders/confirm", {
+      method:"POST",
+      headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({token, pin:document.getElementById("pin").value})
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || "No se pudo confirmar.");
+    document.getElementById("confirmForm").classList.add("hidden");
+    showStatus("¡Pedido confirmado! La comanda fue enviada a la cola de impresión de tu local.", "success");
+  } catch (error) {
+    showStatus(error.message, "error");
+    button.disabled = false;
+    button.textContent = "CONFIRMAR E IMPRIMIR COMANDA";
+  }
+});
+loadOrder();
+</script>
+</body>
+</html>
