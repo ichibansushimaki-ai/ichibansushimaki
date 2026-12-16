@@ -518,33 +518,27 @@ const lineTotal = productTotal + proteinTotal + paidSaucesTotal;
     }
 
     await env.DB.prepare(`
-      CREATE TABLE IF NOT EXISTS print_jobs (
-        id TEXT PRIMARY KEY,
-        order_id TEXT NOT NULL UNIQUE,
-        status TEXT NOT NULL DEFAULT 'pending',
-        attempts INTEGER NOT NULL DEFAULT 0,
-        lease_until TEXT,
-        next_attempt_at TEXT NOT NULL DEFAULT (datetime('now')),
-        last_error TEXT,
-        created_at TEXT NOT NULL DEFAULT (datetime('now')),
-        updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+      CREATE TABLE IF NOT EXISTS order_confirmations (
+        order_id TEXT PRIMARY KEY,
+        token_hash TEXT NOT NULL UNIQUE,
+        expires_at TEXT NOT NULL,
+        confirmed_at TEXT
       )
     `).run();
 
     const id = crypto.randomUUID();
+    const tokenBytes = new Uint8Array(32);
+    crypto.getRandomValues(tokenBytes);
+    const confirmationToken = Array.from(tokenBytes, byte => byte.toString(16).padStart(2, "0")).join("");
+    const tokenDigest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(confirmationToken));
+    const tokenHash = Array.from(new Uint8Array(tokenDigest), byte => byte.toString(16).padStart(2, "0")).join("");
 
     const orderInsert = env.DB.prepare(`
-     INSERT INTO orders (
-  id,
-  fulfillment_method,
-  payment_method,
-  address,
-  reference,
-  items_json,
-  subtotal,
-  status
-)
-VALUES (?, ?, ?, ?, ?, ?, ?, 'pendiente')
+      INSERT INTO orders (
+        id, fulfillment_method, payment_method, address, reference,
+        items_json, subtotal, status
+      )
+      VALUES (?, ?, ?, ?, ?, ?, ?, 'pendiente')
     `).bind(
       id,
       body.fulfillment_method,
@@ -554,16 +548,20 @@ VALUES (?, ?, ?, ?, ?, ?, ?, 'pendiente')
       JSON.stringify(validatedItems),
       subtotal
     );
-    const printJobInsert = env.DB.prepare(`
-      INSERT INTO print_jobs (id, order_id, status)
-      VALUES (?, ?, 'pending')
-    `).bind(crypto.randomUUID(), id);
-    await env.DB.batch([orderInsert, printJobInsert]);
+    const confirmationInsert = env.DB.prepare(`
+      INSERT INTO order_confirmations (order_id, token_hash, expires_at)
+      VALUES (?, ?, datetime('now', '+24 hours'))
+    `).bind(id, tokenHash);
+
+    await env.DB.batch([orderInsert, confirmationInsert]);
+    const confirmationUrl = new URL(`/confirmar-pedido.html?token=${confirmationToken}`, request.url).toString();
+
     return Response.json({
       success: true,
       id,
       subtotal,
-      message: "Pedido registrado correctamente."
+      confirmation_url: confirmationUrl,
+      message: "Pedido registrado. Pendiente de confirmación de la tienda."
     });
 
   } catch (error) {
