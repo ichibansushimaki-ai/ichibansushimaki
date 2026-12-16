@@ -3256,6 +3256,20 @@ function renderOrderCard(order) {
         </div>
       </div>
 
+      ${order.status === "pendiente" ? `
+        <div style="margin:16px 0;padding:14px;background:#fff8d9;border:1px solid #ead77a;border-radius:12px;">
+          <strong style="display:block;margin-bottom:6px;">Pedido pendiente de confirmación</strong>
+          <small style="display:block;margin-bottom:12px;">Revisa los productos y confirma cuando estés listo. La comanda se imprimirá una sola vez.</small>
+          <button
+            type="button"
+            class="btn btn-red"
+            data-confirm-print="${id}"
+            style="display:block;width:100%;min-height:54px;font-size:16px;font-weight:800;touch-action:manipulation;"
+          >
+            CONFIRMAR E IMPRIMIR
+          </button>
+        </div>
+      ` : ""}
       <div class="order-actions">
         <label>
           Estado del pedido
@@ -3270,6 +3284,7 @@ function renderOrderCard(order) {
           type="button"
           class="btn btn-red"
           data-save-order="${id}"
+          style="min-height:46px;touch-action:manipulation;"
         >
           Guardar cambios
         </button>
@@ -3394,6 +3409,53 @@ async function loadOrders() {
     }
 
     throw error;
+  }
+}
+
+async function confirmAndPrintOrder(orderId, button) {
+  const order = orders.find(item => String(item.id) === String(orderId));
+  if (!order || order.status !== "pendiente") {
+    alert("Este pedido ya no está pendiente de confirmación.");
+    return;
+  }
+
+  let deliveryFee = 0;
+  if (order.fulfillment_method === "delivery") {
+    const feeField = document.querySelector(
+      `[data-order-fee="${CSS.escape(orderId)}"]`
+    );
+    const currentFee = feeField?.value?.trim() || "";
+    const answer = currentFee !== ""
+      ? currentFee
+      : prompt("Ingresa el costo de delivery en pesos chilenos:");
+
+    if (answer === null) return;
+    deliveryFee = Number(answer);
+    if (!Number.isSafeInteger(deliveryFee) || deliveryFee < 0) {
+      alert("Ingresa un costo de delivery válido, igual o mayor a cero.");
+      return;
+    }
+    if (feeField) feeField.value = String(deliveryFee);
+  }
+
+  const originalText = button.textContent;
+  button.disabled = true;
+  button.textContent = "CONFIRMANDO...";
+  try {
+    const response = await api("/api/orders/confirm-admin", {
+      method: "POST",
+      body: JSON.stringify({ id: orderId, delivery_fee: deliveryFee })
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      throw new Error(result.error || "No se pudo confirmar el pedido.");
+    }
+    await loadOrders();
+    alert("Pedido confirmado. La comanda fue enviada a la impresora.");
+  } catch (error) {
+    alert(error.message);
+    button.disabled = false;
+    button.textContent = originalText;
   }
 }
 
@@ -3602,6 +3664,12 @@ $("#refreshOrders")?.addEventListener("click", async () => {
 });
 
 $("#ordersList")?.addEventListener("click", event => {
+  const confirmButton = event.target.closest("[data-confirm-print]");
+  if (confirmButton) {
+    confirmAndPrintOrder(confirmButton.dataset.confirmPrint, confirmButton);
+    return;
+  }
+
   const button = event.target.closest("[data-save-order]");
   if (!button) return;
 
