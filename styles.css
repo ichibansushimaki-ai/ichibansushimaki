@@ -1817,3 +1817,84 @@ body {
   #categories .category-toggle { min-height: 145px; }
   #categories .category-thumb { height: 102px; }
 }
+
+
+/* CARTA MAS INTUITIVA: destacados visibles y filtro Todos compacto */
+/* Los destacados se muestran directamente como productos recomendados. */
+#toggleFeatured { display: none !important; }
+#featuredGrid[hidden] {
+  display: grid !important;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 22px;
+}
+#destacados .section-head { margin-bottom: 24px; }
+#destacados { padding-bottom: 54px; }
+
+/* "Todos" sigue siendo el filtro general, pero deja de parecer una categoría vacía. */
+#categories > .category-toggle:first-child {
+  grid-column: 1 / -1;
+  justify-self: start;
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  width: auto;
+  min-width: 112px;
+  min-height: 42px;
+  padding: 8px 22px;
+  border: 1px solid var(--gold);
+  border-left: 5px solid var(--red);
+  border-radius: 999px;
+  box-shadow: none;
+  background: #171313;
+}
+#categories > .category-toggle:first-child .category-name {
+  min-height: 0;
+  padding: 0;
+  background: transparent;
+}
+#categories > .category-toggle:first-child.active {
+  background: var(--gold);
+  color: #080808;
+}
+#categories > .category-toggle:first-child.active .category-name {
+  background: transparent;
+  color: #080808;
+}
+#categories > .category-toggle:first-child:hover {
+  box-shadow: 0 0 0 3px #ff149933;
+}
+#categories { margin-top: 18px; }
+#productGrid { margin-top: 22px; }
+#featuredGrid .product, #productGrid .product {
+  overflow: hidden;
+  transition: transform .22s ease, box-shadow .22s ease, border-color .22s ease;
+}
+#featuredGrid .product:hover, #productGrid .product:hover {
+  transform: translateY(-4px);
+}
+#featuredGrid .product img, #productGrid .product img {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+}
+#featuredGrid .product .inside, #productGrid .product .inside {
+  padding: 17px;
+}
+#featuredGrid .product-add, #productGrid .product-add {
+  width: 100%;
+  border-radius: 999px;
+  background: var(--red);
+  color: #fff;
+  border: 0;
+  font-weight: 800;
+  padding: 12px 16px;
+}
+#featuredGrid .product-add:hover, #productGrid .product-add:hover {
+  background: var(--gold);
+  color: #080808;
+}
+@media (max-width: 760px) {
+  #featuredGrid[hidden] { grid-template-columns: 1fr; }
+  #categories > .category-toggle:first-child { grid-column: 1 / -1; }
+}
