@@ -4638,7 +4638,7 @@ const standardCategories = [
     if (category === "Todos") {
       visible.forEach(product => allGrid.appendChild(card(product)));
     }
-    productGrid.appendChild(allGrid);
+    categoryContainer.appendChild(allGrid);
 
     categories.forEach(item => {
       const button = document.createElement("button");
@@ -4682,7 +4682,7 @@ const standardCategories = [
       });
 
       categoryContainer.appendChild(button);
-      productGrid.appendChild(group);
+      categoryContainer.appendChild(group);
     });
 
     if (!categories.length) {
@@ -4691,7 +4691,7 @@ const standardCategories = [
       const hint = document.createElement("p");
       hint.className = "category-hint";
       hint.textContent = "Selecciona una categoría para desplegar sus productos.";
-      productGrid.appendChild(hint);
+      categoryContainer.appendChild(hint);
     }
   }
 
