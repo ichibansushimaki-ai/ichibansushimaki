@@ -2072,31 +2072,31 @@ body {
   border-bottom: 1px solid #f5d60066;
 }
 
-/* Flores estilizadas en las esquinas: decorativas y sin tapar el contenido */
+/* Flores de cerezo más delicadas: pétalos definidos y pequeños */
 .section.dark::before,
 .section.weekly-promos::before,
 .section.dark::after,
 .section.weekly-promos::after {
   content: "";
   position: absolute;
-  z-index: -1;
-  width: 150px;
-  height: 150px;
+  z-index: 0;
+  width: 116px;
+  height: 116px;
   pointer-events: none;
-  opacity: .42;
+  opacity: .78;
   background:
-    radial-gradient(ellipse at 50% 13%, #ff1493 0 10%, transparent 11%),
-    radial-gradient(ellipse at 87% 38%, #ff1493 0 10%, transparent 11%),
-    radial-gradient(ellipse at 73% 82%, #ff1493 0 10%, transparent 11%),
-    radial-gradient(ellipse at 27% 82%, #ff1493 0 10%, transparent 11%),
-    radial-gradient(ellipse at 13% 38%, #ff1493 0 10%, transparent 11%),
-    radial-gradient(circle at 50% 50%, #f5d600 0 8%, transparent 9%);
-  filter: drop-shadow(0 0 9px #ff149955);
+    radial-gradient(ellipse 7px 15px at 50% 18%, #ff4aa8 96%, transparent 100%),
+    radial-gradient(ellipse 7px 15px at 82% 41%, #ff4aa8 96%, transparent 100%),
+    radial-gradient(ellipse 7px 15px at 70% 78%, #ff4aa8 96%, transparent 100%),
+    radial-gradient(ellipse 7px 15px at 30% 78%, #ff4aa8 96%, transparent 100%),
+    radial-gradient(ellipse 7px 15px at 18% 41%, #ff4aa8 96%, transparent 100%),
+    radial-gradient(circle at 50% 50%, #f5d600 0 4px, #ffb3d8 5px 7px, transparent 8px);
+  filter: drop-shadow(0 2px 5px #ff149966);
 }
 .section.dark::before,
-.section.weekly-promos::before { top: 8px; right: 8px; }
+.section.weekly-promos::before { top: 12px; right: 18px; transform: rotate(8deg); }
 .section.dark::after,
-.section.weekly-promos::after { bottom: 8px; left: 8px; transform: rotate(22deg); }
+.section.weekly-promos::after { bottom: 12px; left: 18px; transform: rotate(-14deg) scale(.82); }
 
 /* Los encabezados resaltan sobre el fondo oscuro */
 .section.dark .section-head h2,
@@ -2219,4 +2219,64 @@ body {
   .callout > div { max-width: 100%; }
   .callout h2 { font-size: clamp(27px, 7vw, 36px); }
   .callout .btn { margin-top: 0; }
+}
+
+
+/* TORII JAPONÉS FUCSIA — elemento decorativo de portada */
+.hero {
+  overflow: hidden;
+}
+.hero::after {
+  content: "";
+  position: absolute;
+  z-index: 0;
+  top: 22px;
+  right: 5%;
+  width: 210px;
+  height: 190px;
+  pointer-events: none;
+  opacity: .5;
+  background:
+    linear-gradient(#ff1493, #ff1493) 50% 31% / 82% 10px no-repeat,
+    linear-gradient(#ff1493, #ff1493) 18% 63% / 12px 68% no-repeat,
+    linear-gradient(#ff1493, #ff1493) 82% 63% / 12px 68% no-repeat;
+  filter: drop-shadow(0 0 8px #ff149966);
+}
+.hero::before {
+  content: "";
+  position: absolute;
+  z-index: 0;
+  top: 15px;
+  right: calc(5% - 12px);
+  width: 234px;
+  height: 34px;
+  pointer-events: none;
+  opacity: .58;
+  background: #ff1493;
+  clip-path: polygon(4% 0, 96% 0, 88% 62%, 100% 100%, 50% 76%, 0 100%, 12% 62%);
+  filter: drop-shadow(0 0 8px #ff1499);
+}
+.hero > * {
+  position: relative;
+  z-index: 1;
+}
+@media (max-width: 1000px) {
+  .hero::before, .hero::after { right: 3%; opacity: .25; }
+}
+@media (max-width: 760px) {
+  .hero::before, .hero::after {
+    top: 8px;
+    right: 4%;
+    transform: scale(.58);
+    transform-origin: top right;
+    opacity: .2;
+  }
+  .section.dark::before,
+  .section.weekly-promos::before,
+  .section.dark::after,
+  .section.weekly-promos::after {
+    width: 76px;
+    height: 76px;
+    opacity: .62;
+  }
 }
