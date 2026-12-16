@@ -212,6 +212,18 @@ function updateBrand(data) {
       text.textContent = name;
     }
   });
+
+  // La mascota usa el mismo logo cargado desde el panel; no interviene en pedidos.
+  const heroMascot = document.querySelector("#heroMascot");
+  if (heroMascot) {
+    if (data.logo) {
+      heroMascot.src = data.logo;
+      heroMascot.hidden = false;
+    } else {
+      heroMascot.hidden = true;
+      heroMascot.removeAttribute("src");
+    }
+  }
 }
 
 
@@ -4612,7 +4624,19 @@ const standardCategories = [
       const safeId = "category-" + categories.indexOf(item);
       button.type = "button";
       button.className = "btn btn-outline section-toggle category-toggle" + (isOpen ? " active" : "");
-      button.textContent = item;
+      const categoryProduct = visible.find(product => product.category === item && product.image);
+      if (categoryProduct) {
+        const thumb = document.createElement("img");
+        thumb.className = "category-thumb";
+        thumb.src = categoryProduct.image;
+        thumb.alt = "";
+        thumb.loading = "lazy";
+        button.appendChild(thumb);
+      }
+      const categoryName = document.createElement("span");
+      categoryName.className = "category-name";
+      categoryName.textContent = item;
+      button.appendChild(categoryName);
       button.setAttribute("aria-expanded", String(isOpen));
       button.setAttribute("aria-controls", safeId);
 
