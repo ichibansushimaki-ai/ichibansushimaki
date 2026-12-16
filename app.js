@@ -478,17 +478,37 @@ function addStoreStyles() {
     .ichiban-overlay.open { display:flex; }
     .ichiban-dialog {
       width:min(100%,560px); max-height:92vh; overflow:auto;
-      background:var(--cream,#f3eee5); color:#28231f;
+      background:#fffaf2; color:#171313;
+      border:2px solid #f5d600;
       border-radius:16px; padding:23px;
-      box-shadow:0 15px 50px #0005;
+      box-shadow:0 15px 50px #0008, 0 0 0 4px #ff149933;
     }
-    .ichiban-dialog h2 { margin:0 35px 8px 0; }
-    .ichiban-dialog p { line-height:1.5; }
-    .ichiban-dialog label { display:block; font-weight:600; margin:13px 0 6px; }
+    .ichiban-dialog h2 { margin:0 35px 8px 0; color:#111; }
+    .ichiban-dialog h3 { color:#171313; margin:16px 0 7px; }
+    .ichiban-dialog p { line-height:1.5; color:#383137; }
+    .ichiban-dialog label { display:block; font-weight:700; margin:13px 0 6px; color:#211820; }
     .ichiban-dialog select,.ichiban-dialog input {
-      width:100%; min-height:42px; padding:9px;
-      border:1px solid #c9bfb2; border-radius:7px;
-      background:white; color:#222; font:inherit;
+      width:100%; min-height:44px; padding:9px 11px;
+      border:1px solid #c8bdb4; border-radius:7px;
+      background:#fff; color:#171313; font:inherit;
+    }
+    .ichiban-dialog select:focus,.ichiban-dialog input:focus {
+      outline:2px solid #f5d600; border-color:#ff1493;
+    }
+    .ichiban-dialog .dialog-note {
+      background:#fff0c2; color:#30250c;
+      border-left:5px solid #f5d600;
+    }
+    .ichiban-dialog .dialog-note strong { color:#171313; }
+    .ichiban-dialog .promo-roll {
+      background:#fff; color:#171313;
+      border:1px solid #eadfcf; border-radius:10px;
+      padding:12px; margin:12px 0;
+    }
+    .ichiban-dialog .dialog-close { color:#171313; }
+    .ichiban-dialog .dialog-secondary {
+      background:#171313; color:#fffaf2;
+      border-color:#ff1493;
     }
     .ichiban-dialog button { cursor:pointer; }
     .ichiban-dialog .dialog-close {
