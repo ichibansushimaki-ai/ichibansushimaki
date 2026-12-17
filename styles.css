@@ -2281,7 +2281,7 @@ body {
 
 @media (max-width: 760px) {
   .brand span:not(.mark) {
-    font-size: 18px;
+    font-size: 17px;
     letter-spacing: .5px;
   }
 }
