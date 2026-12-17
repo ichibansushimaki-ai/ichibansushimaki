@@ -2263,8 +2263,8 @@ body {
   .section.weekly-promos::before,
   .section.dark::after,
   .section.weekly-promos::after {
-    width: 76px;
-    height: 76px;
+    width: 64px;
+    height: 64px;
     opacity: .62;
   }
 }
