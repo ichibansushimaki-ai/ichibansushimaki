@@ -2263,9 +2263,9 @@ body {
   .section.weekly-promos::before,
   .section.dark::after,
   .section.weekly-promos::after {
-    width: 64px;
-    height: 64px;
-    opacity: .62;
+    width: 52px;
+    height: 52px;
+    opacity: .55;
   }
 }
 
